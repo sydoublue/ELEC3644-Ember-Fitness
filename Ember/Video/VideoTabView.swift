@@ -86,7 +86,7 @@ struct VideoTabView: View {
     private func catalogPage(_ category: VideoCategory) -> some View {
         let rows = library.items(in: category)
         return ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 10) {
                 Text(category.detail)
                     .font(.ember(15))
                     .foregroundStyle(Theme.inkSoft)
