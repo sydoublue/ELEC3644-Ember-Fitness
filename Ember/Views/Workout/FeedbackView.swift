@@ -62,10 +62,10 @@ struct FeedbackView: View {
     }
 
     private var stats: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             StatTile(value: Fmt.clock(session.elapsedSeconds), label: "total time", symbol: "clock.fill")
-            StatTile(value: "\(session.completedCount)", label: "done", symbol: "checkmark", tint: Theme.good)
-            StatTile(value: "\(session.skippedCount)", label: "skipped", symbol: "forward.fill", tint: Theme.inkSoft)
+            StatTile(value: "\(session.completedCount)", label: "Moves completed", symbol: "checkmark", tint: Theme.good)
+            StatTile(value: "\(session.skippedCount)", label: "Moves skipped", symbol: "forward.fill", tint: Theme.inkSoft)
         }
     }
 
@@ -113,7 +113,7 @@ struct FeedbackView: View {
     private var discomfortSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Anything feel uncomfortable?").font(.ember(18, .bold)).foregroundStyle(Theme.ink)
-            Text("Optional. These will be pre-selected next time so Ember avoids them.")
+            Text("If you mark an area, Ember will avoid exercises that strain it in your next workout.")
                 .font(.ember(13)).foregroundStyle(Theme.inkSoft)
             FlowLayout {
                 ForEach(BodyArea.allCases) { area in
