@@ -9,20 +9,39 @@ struct ExerciseFigureView: View {
     var speed: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var playbackStartedAt: Date?
+    @State private var elapsedBeforePlayback: TimeInterval = 0
+
+    private var isPlaying: Bool { animated && !reduceMotion }
 
     var body: some View {
         let m = FigureMotion.motion(for: motion)
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animated || reduceMotion)) { timeline in
-            let t = (animated && !reduceMotion) ? timeline.date.timeIntervalSinceReferenceDate * speed : m.cycle * 0.25
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { timeline in
+            let elapsed = reduceMotion ? 0 : playbackTime(at: timeline.date)
+            let t = m.cycle * 0.25 + elapsed * speed
             Canvas { context, size in
-                draw(m.pose(at: t), motion: m, in: &context, size: size)
+                draw(m, at: t, in: &context, size: size)
+            }
+        }
+        .onChange(of: isPlaying, initial: true) { _, playing in
+            let now = Date()
+            if playing {
+                playbackStartedAt = now
+            } else {
+                elapsedBeforePlayback = playbackTime(at: now)
+                playbackStartedAt = nil
             }
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
     }
 
-    private func draw(_ pose: FigurePose, motion: FigureMotion, in ctx: inout GraphicsContext, size: CGSize) {
+    private func playbackTime(at date: Date) -> TimeInterval {
+        guard let playbackStartedAt else { return elapsedBeforePlayback }
+        return elapsedBeforePlayback + max(0, date.timeIntervalSince(playbackStartedAt))
+    }
+
+    private func draw(_ animation: FigureMotion, at time: Double, in ctx: inout GraphicsContext, size: CGSize) {
         let s = min(size.width, size.height)
         let ox = (size.width - s) / 2, oy = (size.height - s) / 2
         func p(_ q: CGPoint) -> CGPoint { CGPoint(x: ox + q.x * s, y: oy + q.y * s) }
@@ -34,7 +53,7 @@ struct ExerciseFigureView: View {
             ground.addLine(to: p(CGPoint(x: 0.94, y: FigureMotion.ground)))
             ctx.stroke(ground, with: .color(propColor), style: StrokeStyle(lineWidth: s * 0.012, lineCap: .round))
         }
-        for prop in motion.props {
+        for prop in animation.props {
             switch prop {
             case .rect(let r):
                 let rect = CGRect(origin: p(r.origin), size: CGSize(width: r.width * s, height: r.height * s))
@@ -47,7 +66,8 @@ struct ExerciseFigureView: View {
             }
         }
 
-        let j = pose.joints
+        let pose = animation.pose(at: time)
+        let j = animation.joints(for: pose)
         let width = s * 0.045
         let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
         let far = GraphicsContext.Shading.color(tint.opacity(0.42))
@@ -64,11 +84,21 @@ struct ExerciseFigureView: View {
         limb([j.shoulderF, j.elbowF, j.handF], far)
         // Body
         limb([j.hipF, j.hipN], near)
-        limb([j.hip, j.shoulderC, j.neck], near)
+        var spine = Path()
+        spine.move(to: p(j.hip))
+        spine.addQuadCurve(to: p(j.shoulderC), control: p(CGPoint(
+            x: (j.hip.x + j.shoulderC.x) / 2,
+            y: (j.hip.y + j.shoulderC.y) / 2 + pose.backCurve
+        )))
+        spine.addLine(to: p(j.neck))
+        ctx.stroke(spine, with: near, style: style)
         limb([j.shoulderF, j.shoulderN], near)
         // Near side
         limb([j.hipN, j.kneeN, j.footN], near)
         limb([j.shoulderN, j.elbowN, j.handN], near)
+        for (start, tip) in animation.extremities(at: time, kind: motion, joints: j) {
+            limb([start, tip], near)
+        }
 
         let r = FigureLengths.head * s
         let c = p(j.head)

@@ -38,7 +38,7 @@ struct BodyScanHomeView: View {
                         }
                         .emberCard(padding: 12)
                     }
-                    Text("Body Scan looks at posture and movement patterns for exercise suggestions. It is not a medical assessment.")
+                    Text("Body Scan looks at posture and movement patterns for exercise suggestions. This is NOT a medical assessment.")
                         .font(.ember(12)).foregroundStyle(Theme.inkSoft)
                 }
                 .padding(20)
@@ -66,7 +66,7 @@ struct BodyScanHomeView: View {
                 }
                 Spacer()
             }
-            Text("About 60 seconds. Your camera tracks 19 points on your body to check posture, reach and squat form.")
+            Text("The scan takes about 60 seconds. Your camera tracks 19 points on your body to check posture, reach and squat form.")
                 .font(.ember(14)).foregroundStyle(.white.opacity(0.9))
             Button { scanning = true } label: {
                 Label("Start scan", systemImage: "camera.viewfinder")
@@ -95,10 +95,10 @@ struct BodyScanHomeView: View {
     private var howItWorks: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("How it works").font(.ember(18, .bold)).foregroundStyle(Theme.ink)
-            step(1, "Stand tall", "Checks shoulder, hip and head alignment.", "figure.stand")
+            step(1, "Stand tall", "Checks the alignment of your shoulders, hips and head.", "figure.stand")
             step(2, "Reach overhead", "Measures how far and how evenly your arms reach.", "figure.arms.open")
-            step(3, "Three squats", "Counts reps live and checks depth, knee tracking and balance.", "figure.cross.training")
-            step(4, "Your plan", "Findings turn into exercise picks and a workout built for you.", "sparkles")
+            step(3, "Three squats", "Counts reps as you go and checks your squat depth, how your knees move and how well you balance.", "figure.cross.training")
+            step(4, "Your plan", "Get exercise suggestions and a workout tailored to your scan results.", "sparkles")
         }
         .emberCard()
     }
