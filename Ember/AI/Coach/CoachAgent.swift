@@ -145,7 +145,14 @@ final class CoachAgent {
 
     func reset() {
         messages = Array(messages.prefix(1))
+        session = nil
+        lastAIError = nil
     }
+
+    /// Multi-turn on-device model session (nil when Apple Intelligence isn't available).
+    @ObservationIgnored private var session: AnyObject?
+    /// Why the model last failed, shown under the reply so problems aren't hidden.
+    private(set) var lastAIError: String?
 
     @MainActor
     func send(_ text: String, store: EmberStore) async {
@@ -159,25 +166,23 @@ final class CoachAgent {
         var reply: ChatMessage
 
         if intent.wantsWorkout {
+            // Tool use: the deterministic workout engine builds the plan, the model phrases it.
             reply = buildWorkoutReply(intent, store: store)
-            if let plan = reply.plan, LocalAI.isAvailable {
-                let prompt = "The user said: \"\(trimmed)\". You built them this plan: \(planSummary(plan)). Write a warm 2-sentence intro to the plan. Mention one reason it fits them. No lists."
-                if let text = try? await LocalAI.respond(instructions: instructions(store), prompt: prompt), !text.isEmpty {
-                    reply.text = text
-                }
+            if let plan = reply.plan, !plan.items.isEmpty {
+                let note = """
+                \(trimmed)
+
+                [Ember app note, not from the user: the workout engine built this plan: \(planSummary(plan)). \
+                Reply in 2 short, warm sentences introducing it and say why it fits. Don't list every move.]
+                """
+                if let text = await askModel(note, store: store) { reply.text = text }
             }
         } else if let id = intent.exerciseID, let ex = ExerciseLibrary.exercise(id) {
             reply = ChatMessage(role: .coach, text: howTo(ex), exerciseID: id)
-            if LocalAI.isAvailable,
-               let text = try? await LocalAI.respond(instructions: instructions(store),
-                                                     prompt: "Explain briefly how to do \(ex.name) with good form, in 3 short sentences. Question: \(trimmed)"),
-               !text.isEmpty {
-                reply.text = text
-            }
+            if let text = await askModel(trimmed, store: store) { reply.text = text }
         } else if intent.wantsStats {
             reply = ChatMessage(role: .coach, text: statsSummary(store))
-        } else if LocalAI.isAvailable,
-                  let text = try? await LocalAI.respond(instructions: instructions(store), prompt: trimmed), !text.isEmpty {
+        } else if let text = await askModel(trimmed, store: store) {
             reply = ChatMessage(role: .coach, text: text)
         } else {
             reply = ChatMessage(role: .coach, text: fallback(trimmed))
@@ -187,6 +192,83 @@ final class CoachAgent {
             reply.text += "\n\n⚠️ If you have pain, dizziness or an injury, please stop and check with a doctor or physio. I can only give general fitness ideas."
         }
         messages.append(reply)
+    }
+
+    enum Engine: Equatable {
+        case cloud(String)
+        case appleIntelligence
+        case builtIn
+    }
+
+    /// Which brain answered last (shown in the Coach header).
+    private(set) var engine: Engine = LocalAI.isAvailable ? .appleIntelligence : .builtIn
+
+    /// Update the header when the user changes provider or key in Settings.
+    func refreshEngine(_ store: EmberStore) {
+        let s = store.settings
+        if s.hasAIKey {
+            engine = .cloud(s.aiProvider.shortName)
+        } else {
+            engine = LocalAI.isAvailable ? .appleIntelligence : .builtIn
+        }
+    }
+
+    /// The chat so far as cloud turns, with the latest user message swapped for the full prompt.
+    private func cloudHistory(prompt: String) -> [CloudAI.Turn] {
+        var history: [CloudAI.Turn] = messages.map {
+            CloudAI.Turn(role: $0.role == .user ? .user : .assistant, text: $0.text)
+        }
+        if let i = history.lastIndex(where: { $0.role == .user }) { history[i].text = prompt }
+        return history
+    }
+
+    /// Ask a language model, keeping conversation memory:
+    /// 1) the AI company the user chose in Settings (with their own key),
+    /// 2) Apple Intelligence on-device, else nil (built-in reply).
+    @MainActor
+    private func askModel(_ prompt: String, store: EmberStore) async -> String? {
+        var problems: [String] = []
+        let settings = store.settings
+
+        if settings.hasAIKey {
+            let provider = settings.aiProvider
+            do {
+                let text = try await CloudAI.respond(provider: provider, apiKey: settings.activeAIKey,
+                                                     model: settings.aiModel(for: provider),
+                                                     customBaseURL: settings.customBaseURL,
+                                                     history: cloudHistory(prompt: prompt),
+                                                     system: instructions(store))
+                lastAIError = nil
+                engine = .cloud(provider.shortName)
+                return text
+            } catch {
+                print("Ember Coach – \(provider.title) error: \(error)")
+                problems.append("\(provider.shortName): " + error.localizedDescription)
+            }
+        }
+
+        if LocalAI.isAvailable {
+            if session == nil { session = LocalAI.makeSession(instructions: instructions(store)) }
+            if let current = session {
+                do {
+                    let text = try await LocalAI.respond(current, to: prompt)
+                    if !text.isEmpty { lastAIError = nil; engine = .appleIntelligence; return text }
+                } catch {
+                    if LocalAI.isContextOverflow(error) {
+                        session = LocalAI.makeSession(instructions: instructions(store))
+                        if let fresh = session, let text = try? await LocalAI.respond(fresh, to: prompt), !text.isEmpty {
+                            lastAIError = nil; engine = .appleIntelligence; return text
+                        }
+                    }
+                    print("Ember Coach – Apple Intelligence error: \(error)")
+                    problems.append("Apple Intelligence: " + LocalAI.describe(error))
+                }
+            }
+        }
+
+        engine = .builtIn
+        lastAIError = problems.isEmpty ? nil : problems.joined(separator: " ")
+        return nil
     }
 
     // MARK: Tool: workout engine
@@ -247,30 +329,62 @@ final class CoachAgent {
         return s
     }
 
+    /// Offline answers when Apple Intelligence isn't available. Matches whole words, not substrings.
     private func fallback(_ text: String) -> String {
-        let lower = text.lowercased()
-        if lower.contains("hi") || lower.contains("hello") || lower.contains("hey") {
+        let words = Set(text.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty })
+        func any(_ list: [String]) -> Bool { !words.isDisjoint(with: list) }
+
+        if any(["eat", "food", "diet", "meal", "meals", "protein", "snack", "snacks", "breakfast", "lunch", "dinner", "nutrition", "carbs"]) {
+            return "Some simple guidelines for eating around workouts:\n\n• Before (1–2 h): something light with carbs, like a banana, toast or oats.\n• After: protein plus carbs, like eggs on toast, yogurt with fruit, a chicken rice bowl or tofu with veg.\n• Every day: aim for protein at each meal, plenty of vegetables and fruit, and water through the day.\n\nThese are general tips. For a personal plan or any medical condition, talk to a dietitian."
+        }
+        if any(["water", "drink", "hydrate", "hydration", "thirsty"]) {
+            return "Sip water before and after. For a 10–20 minute session you rarely need much during. Pale-yellow urine is a good sign you're hydrated."
+        }
+        if any(["sleep", "tired", "rest", "recover", "recovery"]) && !any(["workout", "routine"]) {
+            return "Recovery matters as much as training. Aim for 7–9 hours of sleep. On low days, try a gentle 5-minute mobility session (feeling: very low) instead of skipping completely."
+        }
+        if any(["sore", "soreness", "doms", "stiff", "ache", "aching"]) {
+            return "Normal muscle soreness peaks 1–2 days after a workout. Light movement, stretching, sleep and protein help it pass. Mark the area under Discomfort in Setup and I'll avoid loading it. Sharp or lasting pain is different, so see a professional for that."
+        }
+        if any(["motivation", "motivated", "lazy", "procrastinate", "consistent", "consistency", "habit"]) {
+            return "Make it tiny: commit to just 5 minutes. Starting is the hard part, and most days you'll keep going. Same time each day and a streak to protect help too. Want me to build a 5-minute session now?"
+        }
+        if any(["stress", "stressed", "exam", "exams", "anxious", "overwhelmed", "study", "studying"]) {
+            return "A short movement break is great for a busy head. Try 10 minutes of mobility plus a few easy squats, and focus on slow breathing. Say \"10 min to loosen up after studying\" and I'll build it."
+        }
+        if any(["weight", "fat", "lose", "slim", "tone", "muscle", "bulk", "stronger", "strength"]) {
+            return "Steady progress beats extremes: move most days, gradually make sessions harder (rate them so Ember adapts), eat enough protein and sleep well. For specific body-composition goals, a coach or dietitian can tailor a plan."
+        }
+        if any(["warm", "warmup", "stretch", "stretching"]) {
+            return "A good warm-up is 2–3 minutes of arm circles, hip circles and a few slow squats. Ember's plans start gently, so you can jump right in. For a stretch-only session, say \"10 min stretch\"."
+        }
+        if any(["date", "day", "today", "time"]) && any(["what", "whats", "which"]) {
+            return "It's \(Date().formatted(date: .complete, time: .shortened)). A good day for a quick workout? 🔥"
+        }
+        if any(["thanks", "thank", "thx", "ty"]) { return "Anytime! 💪" }
+        if any(["hi", "hello", "hey", "yo", "hiya"]) && words.count <= 3 {
             return "Hey! Want a workout? Try something like \"15 minutes at home, feeling good\"."
         }
-        if lower.contains("thank") { return "Anytime! 💪" }
-        if lower.contains("warm") { return "A good warm-up is 2–3 minutes of arm circles, hip circles and a few slow squats. Ember's plans start gently, so you can jump right in." }
-        if lower.contains("water") || lower.contains("drink") { return "Sip water before and after. For a 10–20 minute session you rarely need much during." }
-        if lower.contains("sleep") || lower.contains("rest day") {
-            return "Rest days matter. Try a gentle 5-minute mobility session (feeling: very low) instead of skipping completely."
-        }
-        return "I'm best at building workouts and explaining moves. Tell me your time, energy, place and anything that hurts, like \"10 min, tired, hotel, sore wrists\"."
+        return "I can build workouts, explain exercises, and give quick tips on food, sleep, soreness and motivation. Try \"10 min, tired, hotel, sore wrists\" or \"what should I eat after a workout?\""
     }
 
     private func instructions(_ store: EmberStore) -> String {
-        var ctx = "You are Ember Coach inside the Ember fitness app: friendly, upbeat and concise (under 80 words). "
-        ctx += "Ember does short bodyweight workouts. Never diagnose or give medical advice; for pain or injury suggest seeing a professional. "
-        ctx += "User context: \(store.minutesThisWeek) active minutes this week (goal \(store.settings.weeklyGoalMinutes)). "
-        if let fb = store.lastFeedback { ctx += "Last session felt \(fb.rating.title.lowercased()). " }
+        var ctx = """
+        You are Ember Coach, the friendly coach inside the Ember fitness app. Be warm, practical and concise (usually under 100 words). \
+        Answer the user's actual question. You can discuss workouts, exercise form, general healthy eating, sleep, recovery, motivation and stress. \
+        Ember builds short bodyweight workouts; if the user wants one, suggest they tell you their time, energy, place and any discomfort. \
+        For food, give balanced, general suggestions (no extreme diets, no calorie targets). \
+        Never diagnose or give medical advice; for pain, injury or medical conditions suggest a doctor, physio or dietitian. \
+        Reply in the same language the user writes in.
+        """
+        ctx += "\nToday is \(Date().formatted(date: .complete, time: .shortened))."
+        ctx += "\nContext about this user: \(store.minutesThisWeek) active minutes this week (goal \(store.settings.weeklyGoalMinutes))."
+        if let fb = store.lastFeedback { ctx += " Last Ember session felt \(fb.rating.title.lowercased())." }
         if let scan = store.latestScan, !scan.findings.isEmpty {
-            ctx += "Body scan noticed: \(scan.findings.map { $0.title.lowercased() }.joined(separator: ", ")). "
+            ctx += " Body scan noticed: \(scan.findings.map { $0.title.lowercased() }.joined(separator: ", "))."
         }
         let name = store.settings.name.trimmingCharacters(in: .whitespaces)
-        if !name.isEmpty { ctx += "Their name is \(name). " }
+        if !name.isEmpty { ctx += " Their name is \(name)." }
         return ctx
     }
 }

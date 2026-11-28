@@ -11,6 +11,60 @@ struct AppSettings: Codable, Hashable {
     var reminderEnabled = false
     var reminderHour = 18
     var reminderMinute = 0
+
+    // MARK: AI Coach (user's own key; nothing built in)
+    var aiProvider: AIProvider = .deepseek
+    /// API keys per provider (rawValue → key), so switching provider keeps each key.
+    var aiKeys: [String: String] = [:]
+    /// Optional model override per provider (rawValue → model name).
+    var aiModels: [String: String] = [:]
+    /// Base URL for the "Custom (OpenAI-compatible)" provider.
+    var customBaseURL = ""
+
+    init() {}
+
+    func aiKey(for provider: AIProvider) -> String {
+        (aiKeys[provider.rawValue] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func aiModel(for provider: AIProvider) -> String {
+        let custom = (aiModels[provider.rawValue] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return custom.isEmpty ? provider.defaultModel : custom
+    }
+
+    /// Key for the selected provider, or "" when the user hasn't entered one.
+    var activeAIKey: String { aiKey(for: aiProvider) }
+    var hasAIKey: Bool { !activeAIKey.isEmpty }
+
+    private enum LegacyKeys: String, CodingKey { case deepSeekAPIKey, claudeAPIKey }
+
+    /// Tolerant decoding: settings saved by an older version (missing newer keys) still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        hasOnboarded = try c.decodeIfPresent(Bool.self, forKey: .hasOnboarded) ?? d.hasOnboarded
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
+        voiceCues = try c.decodeIfPresent(Bool.self, forKey: .voiceCues) ?? d.voiceCues
+        haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? d.haptics
+        weeklyGoalMinutes = try c.decodeIfPresent(Int.self, forKey: .weeklyGoalMinutes) ?? d.weeklyGoalMinutes
+        youtubeAPIKey = try c.decodeIfPresent(String.self, forKey: .youtubeAPIKey) ?? d.youtubeAPIKey
+        reminderEnabled = try c.decodeIfPresent(Bool.self, forKey: .reminderEnabled) ?? d.reminderEnabled
+        reminderHour = try c.decodeIfPresent(Int.self, forKey: .reminderHour) ?? d.reminderHour
+        reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? d.reminderMinute
+        aiProvider = (try? c.decodeIfPresent(AIProvider.self, forKey: .aiProvider)) ?? d.aiProvider
+        aiKeys = try c.decodeIfPresent([String: String].self, forKey: .aiKeys) ?? d.aiKeys
+        aiModels = try c.decodeIfPresent([String: String].self, forKey: .aiModels) ?? d.aiModels
+        customBaseURL = try c.decodeIfPresent(String.self, forKey: .customBaseURL) ?? d.customBaseURL
+
+        // Carry over keys typed into the previous version's DeepSeek / Claude fields.
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        if let ds = try legacy.decodeIfPresent(String.self, forKey: .deepSeekAPIKey), !ds.isEmpty, aiKeys["deepseek"] == nil {
+            aiKeys["deepseek"] = ds
+        }
+        if let cl = try legacy.decodeIfPresent(String.self, forKey: .claudeAPIKey), !cl.isEmpty, aiKeys["claude"] == nil {
+            aiKeys["claude"] = cl
+        }
+    }
 }
 
 /// Everything Ember keeps, stored on-device as one JSON file (proposal §2.6). No account, no server.

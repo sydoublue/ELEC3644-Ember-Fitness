@@ -34,6 +34,12 @@ struct CoachView: View {
                             if agent.isThinking {
                                 TypingIndicator().id("typing")
                             }
+                            if let err = agent.lastAIError, !agent.isThinking {
+                                Label("\(err) Used Ember's built-in reply instead.", systemImage: "exclamationmark.triangle")
+                                    .font(.ember(12))
+                                    .foregroundStyle(Theme.inkSoft)
+                                    .padding(.leading, 36)
+                            }
                             if agent.messages.count <= 1 { suggestionChips }
                         }
                         .padding(16)
@@ -50,9 +56,16 @@ struct CoachView: View {
                 inputBar
             }
             .emberBackground()
+            .onAppear { agent.refreshEngine(store) }
+            .onChange(of: store.settings.aiProvider) { agent.refreshEngine(store) }
+            .onChange(of: store.settings.activeAIKey) { agent.refreshEngine(store) }
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { router.showSettings = true } label: { Image(systemName: "key.fill") }
+                        .accessibilityLabel("AI Coach settings")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { withAnimation { agent.reset() } } label: { Image(systemName: "arrow.counterclockwise") }
                         .accessibilityLabel("New conversation")
@@ -71,11 +84,19 @@ struct CoachView: View {
     private var aiBadge: some View {
         HStack(spacing: 8) {
             Image(systemName: "sparkles").foregroundStyle(Theme.ember)
-            Text(LocalAI.isAvailable ? "Powered by Apple Intelligence, on-device" : "On-device coach · works offline")
+            Text(badgeText)
                 .font(.ember(12, .medium)).foregroundStyle(Theme.inkSoft)
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, 4)
+    }
+
+    private var badgeText: String {
+        switch agent.engine {
+        case .cloud(let name): return "Powered by \(name)"
+        case .appleIntelligence: return "Powered by Apple Intelligence, on-device"
+        case .builtIn: return "Built-in coach · add an AI key in Settings for full AI"
+        }
     }
 
     private var suggestionChips: some View {
