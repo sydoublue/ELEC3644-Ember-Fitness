@@ -117,6 +117,38 @@ final class VideoFeatureTests: XCTestCase {
         XCTAssertEqual(notifier.cancelled, 2)
     }
 
+    func testRestReminderIsClearedAndIgnoredDuringAWorkout() {
+        let notifier = SpyNotifier()
+        let lounge = VideoLounge(notifier: notifier, receivesNotifications: false)
+        let start = Date(timeIntervalSince1970: 2_000)
+        lounge.startRest(minutes: 3, now: start)
+        XCTAssertEqual(lounge.remaining, 180)
+        XCTAssertTrue(lounge.restEnabled)
+
+        lounge.setRestEnabled(false)
+        XCTAssertFalse(lounge.restEnabled)
+        XCTAssertNil(lounge.remaining)
+        XCTAssertFalse(lounge.showRestAlert)
+        XCTAssertEqual(notifier.cancelled, 1)
+        XCTAssertEqual(lounge.pauseRequests, 0)
+
+        lounge.tick(now: start.addingTimeInterval(180))
+        XCTAssertFalse(lounge.showRestAlert)
+        XCTAssertEqual(lounge.pauseRequests, 0)
+
+        lounge.startRest(minutes: 1, now: start.addingTimeInterval(181))
+        XCTAssertNil(lounge.remaining)
+        XCTAssertEqual(notifier.scheduled, [180])
+
+        lounge.setRestEnabled(true)
+        XCTAssertTrue(lounge.restEnabled)
+        lounge.startRest(minutes: 1, now: start.addingTimeInterval(200))
+        XCTAssertEqual(lounge.remaining, 60)
+        lounge.tick(now: start.addingTimeInterval(260))
+        XCTAssertTrue(lounge.showRestAlert)
+        XCTAssertEqual(lounge.pauseRequests, 1)
+    }
+
     func testVideoSitsAlongsideTheOtherTabs() {
         let tabs: [AppTab] = [.today, .scan, .coach, .video, .activity]
         XCTAssertEqual(tabs, [.today, .scan, .coach, .video, .activity])

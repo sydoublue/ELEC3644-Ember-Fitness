@@ -105,8 +105,15 @@ struct RootView: View {
                 }
                 .environment(lounge)
                 .onChange(of: router.tab) { _, newTab in
-                    if newTab == .video {
+                    if newTab == .video, router.activeWorkout == nil {
                         showRestSheet = true
+                    }
+                }
+                .onChange(of: router.activeWorkout?.id) { _, workoutID in
+                    let inWorkout = workoutID != nil
+                    lounge.setRestEnabled(!inWorkout)
+                    if inWorkout {
+                        showRestSheet = false
                     }
                 }
                 .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in
@@ -118,10 +125,16 @@ struct RootView: View {
                 .onChange(of: lounge.showRestAlert) { _, show in
                     if show { showRestSheet = false }
                 }
-                .sheet(isPresented: $showRestSheet) {
+                .sheet(isPresented: Binding(
+                    get: { showRestSheet && router.activeWorkout == nil },
+                    set: { showRestSheet = $0 }
+                )) {
                     RestDurationSheet(lounge: lounge)
                 }
-                .alert("Rest is over", isPresented: $lounge.showRestAlert) {
+                .alert("Rest is over", isPresented: Binding(
+                    get: { lounge.showRestAlert && router.activeWorkout == nil },
+                    set: { lounge.showRestAlert = $0 }
+                )) {
                     Button("Next set") {}
                 } message: {
                     Text("Time to start your next set. Playback is paused.")

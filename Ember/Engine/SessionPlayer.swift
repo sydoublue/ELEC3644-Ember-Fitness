@@ -22,7 +22,8 @@ final class SessionPlayer {
     static let extraRestSeconds: Double = 15
 
     let plan: WorkoutPlan
-    let startedAt = Date()
+    let startedAt: Date
+    @ObservationIgnored private let now: () -> Date
 
     private(set) var index = 0
     private(set) var phase: Phase = .getReady
@@ -44,8 +45,10 @@ final class SessionPlayer {
     @ObservationIgnored private var announcedHalfway = false
     @ObservationIgnored private var workStartedAt: Date?
 
-    init(plan: WorkoutPlan) {
+    init(plan: WorkoutPlan, now: @escaping () -> Date = Date.init) {
         self.plan = plan
+        self.now = now
+        self.startedAt = now()
     }
 
     deinit {
@@ -97,11 +100,11 @@ final class SessionPlayer {
     func togglePause() {
         guard phase != .finished else { return }
         if isPaused {
-            phaseEnd = Date().addingTimeInterval(remaining)
+            phaseEnd = now().addingTimeInterval(remaining)
             isPaused = false
         } else {
             if !isRepWork {
-                remaining = max(0, phaseEnd.timeIntervalSinceNow)
+                remaining = max(0, phaseEnd.timeIntervalSince(now()))
             }
             isPaused = true
         }
@@ -153,7 +156,7 @@ final class SessionPlayer {
             remaining += Self.extraRestSeconds
         } else {
             phaseEnd = phaseEnd.addingTimeInterval(Self.extraRestSeconds)
-            remaining = max(0, phaseEnd.timeIntervalSinceNow)
+            remaining = max(0, phaseEnd.timeIntervalSince(now()))
         }
     }
 
@@ -172,7 +175,7 @@ final class SessionPlayer {
     }
 
     func makeSession() -> Session {
-        Session(startedAt: startedAt, endedAt: endedAt ?? Date(), input: plan.input,
+        Session(startedAt: startedAt, endedAt: endedAt ?? now(), input: plan.input,
                 results: results, skippedBreaks: skippedBreaks, extendedBreaks: extendedBreaks)
     }
 
@@ -181,7 +184,7 @@ final class SessionPlayer {
     func tick() {
         guard !isPaused, phase != .finished else { return }
         if isRepWork { return }
-        remaining = max(0, phaseEnd.timeIntervalSinceNow)
+        remaining = max(0, phaseEnd.timeIntervalSince(now()))
 
         let whole = Int(remaining.rounded(.up))
         if whole <= 3, whole >= 1, whole < lastCountdown {
@@ -231,11 +234,11 @@ final class SessionPlayer {
         phase = newPhase
         phaseDuration = duration
         remaining = duration
-        phaseEnd = Date().addingTimeInterval(max(0, duration))
+        phaseEnd = now().addingTimeInterval(max(0, duration))
         lastCountdown = Int.max
         announcedHalfway = false
         loggedReps = 0
-        workStartedAt = newPhase == .work ? Date() : nil
+        workStartedAt = newPhase == .work ? now() : nil
         if isPaused { isPaused = false }
         onEvent?(.phaseChanged(newPhase))
     }
@@ -244,7 +247,7 @@ final class SessionPlayer {
         guard let item = current, results.count == index else { return }
         let elapsed: Int
         if let start = workStartedAt {
-            elapsed = max(0, Int(Date().timeIntervalSince(start).rounded()))
+            elapsed = max(0, Int(now().timeIntervalSince(start).rounded()))
         } else if status == .completed {
             elapsed = item.workSeconds
         } else {
@@ -259,7 +262,7 @@ final class SessionPlayer {
     private func finish() {
         phase = .finished
         remaining = 0
-        endedAt = Date()
+        endedAt = now()
         timer?.invalidate()
         timer = nil
         onEvent?(.finished)

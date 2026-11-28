@@ -52,6 +52,7 @@ struct LiveRestNotifier: RestNotifying {
     func cancel() {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [RestNotificationID.request])
+        center.removeDeliveredNotifications(withIdentifiers: [RestNotificationID.request])
     }
 }
 
@@ -90,6 +91,9 @@ final class VideoLounge {
     private(set) var remaining: Int?
     var showRestAlert = false
     var pauseRequests = 0
+    /// Rest reminders belong to the Video tab and other non-workout pages.
+    /// An active Daily Pick session turns this off so an alarm cannot take over the workout.
+    private(set) var restEnabled = true
     private var fireAt: Date?
 
     init(notifier: RestNotifying = LiveRestNotifier(), receivesNotifications: Bool = true) {
@@ -102,7 +106,16 @@ final class VideoLounge {
         }
     }
 
+    func setRestEnabled(_ enabled: Bool) {
+        restEnabled = enabled
+        if !enabled {
+            showRestAlert = false
+            cancelRest()
+        }
+    }
+
     func startRest(minutes: Int, now: Date = .now) {
+        guard restEnabled else { return }
         let clamped = RestReminderClock.clampedMinutes(minutes)
         restMinutes = clamped
         let seconds = clamped * 60
@@ -123,7 +136,7 @@ final class VideoLounge {
     }
 
     func tick(now: Date = .now) {
-        guard let fireAt else { return }
+        guard restEnabled, let fireAt else { return }
         let left = Int(fireAt.timeIntervalSince(now).rounded(.up))
         if left <= 0 {
             finishRest()
@@ -134,6 +147,12 @@ final class VideoLounge {
 
     func finishRest() {
         guard fireAt != nil else { return }
+        if !restEnabled {
+            fireAt = nil
+            remaining = nil
+            notifier.cancel()
+            return
+        }
         fireAt = nil
         remaining = nil
         notifier.cancel()

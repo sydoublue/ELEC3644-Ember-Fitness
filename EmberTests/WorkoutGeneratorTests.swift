@@ -294,4 +294,47 @@ final class SessionPlayerTests: XCTestCase {
         XCTAssertEqual(player.results.first?.status, .completed)
         XCTAssertEqual(player.results.first?.completedReps, 2)
     }
+
+    func testTotalTimeIncludesActualTimeSpentOnRepWork() {
+        let plan = WorkoutGenerator().generate(SetupInput(feeling: .okay, duration: 5))
+        guard let first = plan.items.first, first.isRepWork else {
+            return XCTFail("expected a counted first exercise")
+        }
+        var now = Date(timeIntervalSince1970: 10_000)
+        let player = SessionPlayer(plan: plan, now: { now })
+        player.skipExercise()
+        XCTAssertEqual(player.phase, .work)
+        XCTAssertTrue(player.isRepWork)
+
+        now = now.addingTimeInterval(95)
+        player.completeCurrentExercise()
+        XCTAssertEqual(player.results.first?.status, .completed)
+        XCTAssertEqual(player.results.first?.activeSeconds, 95)
+        XCTAssertGreaterThan(player.results.first?.activeSeconds ?? 0, first.workSeconds)
+
+        while player.phase != .finished {
+            switch player.phase {
+            case .getReady, .work:
+                if player.isRepWork {
+                    player.completeCurrentExercise()
+                } else {
+                    player.skipExercise()
+                }
+            case .rest:
+                player.skipBreak()
+            case .finished:
+                break
+            }
+        }
+
+        let session = player.makeSession()
+        XCTAssertEqual(session.elapsedSeconds, 95)
+        XCTAssertEqual(session.results.first?.activeSeconds, 95)
+        XCTAssertGreaterThanOrEqual(session.activeSeconds, 95)
+
+        let store = EmberStore(inMemory: true)
+        store.record(session: session, plan: plan)
+        XCTAssertEqual(store.activities.first?.minutes, 2)
+        XCTAssertEqual(store.sessions.first?.elapsedSeconds, 95)
+    }
 }
