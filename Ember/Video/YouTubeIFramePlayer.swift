@@ -35,8 +35,8 @@ enum YouTubeEmbed {
     /// YouTube requires a Referer that identifies the app. For HTML loaded in
     /// WKWebView, that value comes from the page base URL, using the bundle ID.
     static var refererURL: URL {
-        let id = (Bundle.main.bundleIdentifier ?? "com.ember.fitness").lowercased()
-        return URL(string: "https://\(id)") ?? URL(string: "https://com.ember.fitness")!
+        let id = (Bundle.main.bundleIdentifier ?? "hk.hku.elec3644.Ember").lowercased()
+        return URL(string: "https://\(id)") ?? URL(string: "https://hk.hku.elec3644.Ember")!
     }
 
     /// `loadHTMLString` navigates to `refererURL` before any YouTube frame exists.
