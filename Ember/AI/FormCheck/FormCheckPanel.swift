@@ -4,6 +4,8 @@ import UIKit
 
 struct FormCheckPanel: View {
     let exerciseId: String
+    var countingEnabled: Bool = false
+    var onRepCounted: (() -> Void)? = nil
     @State private var model = FormCheckModel()
 
     var body: some View {
@@ -43,10 +45,20 @@ struct FormCheckPanel: View {
         .frame(height: 230)
         .background(Theme.ink)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .onAppear { model.start(exerciseId: exerciseId) }
-        .onDisappear { model.stop() }
+        .onAppear {
+            model.onRepCounted = onRepCounted
+            model.start(exerciseId: exerciseId)
+            model.setCountingEnabled(countingEnabled)
+        }
+        .onDisappear {
+            model.onRepCounted = nil
+            model.stop()
+        }
         .onChange(of: exerciseId) { _, newValue in
             model.setExercise(newValue)
+        }
+        .onChange(of: countingEnabled) { _, enabled in
+            model.setCountingEnabled(enabled)
         }
     }
 

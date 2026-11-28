@@ -27,10 +27,7 @@ struct HomeView: View {
     // MARK: Header
 
     private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let part = hour < 12 ? "Good morning" : (hour < 18 ? "Good afternoon" : "Good evening")
-        let name = store.settings.name.trimmingCharacters(in: .whitespaces)
-        return name.isEmpty ? part : "\(part), \(name)"
+        DaylightGreeting.text(at: Date(), timeZone: TimeZone.current, name: store.settings.name)
     }
 
     private var header: some View {

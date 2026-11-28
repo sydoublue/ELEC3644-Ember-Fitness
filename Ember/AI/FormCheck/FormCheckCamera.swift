@@ -190,12 +190,15 @@ final class FormCheckModel {
     var joints: [PoseJoint: PosePoint] = [:]
     var feedback: FormFeedback = .noPerson
     var availability: CameraAvailability = .idle
+    var countingEnabled = false
+    var onRepCounted: (() -> Void)?
     let session: AVCaptureSession
 
     private let camera = FormCheckCapture()
     private var listen: Task<Void, Never>?
     private var generation = 0
     private var exerciseId = ""
+    private var detector = RepDetector()
 
     init() {
         session = camera.session
@@ -204,6 +207,15 @@ final class FormCheckModel {
     func setExercise(_ id: String) {
         exerciseId = id
         camera.setExercise(id)
+        detector.setExercise(id)
+    }
+
+    func setCountingEnabled(_ enabled: Bool) {
+        guard countingEnabled != enabled else { return }
+        countingEnabled = enabled
+        if !enabled {
+            detector.reset()
+        }
     }
 
     func start(exerciseId: String) {
@@ -211,6 +223,7 @@ final class FormCheckModel {
         let token = generation
         self.exerciseId = exerciseId
         camera.setExercise(exerciseId)
+        detector.setExercise(exerciseId)
         guard camera.hasCamera else {
             availability = .unavailable
             return
@@ -243,6 +256,7 @@ final class FormCheckModel {
         joints = [:]
         feedback = .noPerson
         availability = .idle
+        detector.reset()
     }
 
     private func begin() {
@@ -256,6 +270,9 @@ final class FormCheckModel {
                 self.joints = snapshot.joints
                 self.feedback = snapshot.feedback
                 self.availability = .running
+                if self.countingEnabled, self.detector.ingest(snapshot.joints) {
+                    self.onRepCounted?()
+                }
             }
             guard let self, token == self.generation, !Task.isCancelled else { return }
             if self.availability == .starting || self.availability == .running {

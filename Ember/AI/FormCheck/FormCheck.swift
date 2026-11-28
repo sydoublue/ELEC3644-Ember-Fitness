@@ -50,6 +50,11 @@ nonisolated struct PoseSnapshot: Equatable, Sendable {
     var feedback: FormFeedback
 }
 
+/// Exercise families whose angle cycle is clear enough to count a rep automatically.
+nonisolated enum RepCountFamily: String, Equatable, Sendable {
+    case squat, push, lunge, hinge, bridge
+}
+
 /// Rule-based joint angles on landmarks from the system pose request.
 /// The model only supplies points. These checks do not leave the phone.
 nonisolated enum FormEvaluator {
@@ -94,6 +99,36 @@ nonisolated enum FormEvaluator {
             "Reference: step back and lower the back knee."
         case .guide:
             "Reference: follow the cue. This check draws your outline."
+        }
+    }
+
+    /// Families that can complete a clear down-then-up (or up-then-down) rep cycle.
+    /// Timed holds and small or alternating moves stay manual.
+    static func repCountFamily(for exerciseId: String) -> RepCountFamily? {
+        if exerciseId == "wall-sit" { return nil }
+        switch family(for: exerciseId) {
+        case .squat: return .squat
+        case .push: return .push
+        case .lunge: return .lunge
+        case .hinge: return .hinge
+        case .bridge: return .bridge
+        case .plank, .climber, .guide: return nil
+        }
+    }
+
+    /// Joint angle, in degrees, used to detect a completed rep. Nil if unsupported or incomplete.
+    static func repMetric(family: RepCountFamily, exerciseId: String, joints: [PoseJoint: PosePoint]) -> Double? {
+        switch family {
+        case .squat:
+            return squatKneeAngle(joints)
+        case .push:
+            return pushElbowAngle(exerciseId: exerciseId, joints: joints)
+        case .lunge:
+            return lungeKneeAngle(joints)
+        case .hinge:
+            return hingeHipAngle(joints)
+        case .bridge:
+            return bridgeHipAngle(joints)
         }
     }
 
@@ -426,5 +461,47 @@ nonisolated enum FormEvaluator {
             detail: detail("Knee", lead, "front thigh about level"),
             tone: .guide
         )
+    }
+
+    private static func squatKneeAngle(_ joints: [PoseJoint: PosePoint]) -> Double? {
+        let parts: [Part] = [.hip, .knee, .ankle]
+        guard let side = bestSide(joints, parts: parts),
+              let hip = point(joints, side, .hip),
+              let knee = point(joints, side, .knee),
+              let ankle = point(joints, side, .ankle) else { return nil }
+        return angle(hip, knee, ankle)
+    }
+
+    private static func pushElbowAngle(exerciseId: String, joints: [PoseJoint: PosePoint]) -> Double? {
+        _ = exerciseId
+        guard let side = bestSide(joints, parts: [.shoulder, .elbow, .wrist]),
+              let shoulder = point(joints, side, .shoulder),
+              let elbow = point(joints, side, .elbow),
+              let wrist = point(joints, side, .wrist) else { return nil }
+        return angle(shoulder, elbow, wrist)
+    }
+
+    private static func lungeKneeAngle(_ joints: [PoseJoint: PosePoint]) -> Double? {
+        var bends: [Double] = []
+        for side in [Side.left, Side.right] {
+            guard let hip = point(joints, side, .hip),
+                  let knee = point(joints, side, .knee),
+                  let ankle = point(joints, side, .ankle),
+                  let bend = angle(hip, knee, ankle) else { continue }
+            bends.append(bend)
+        }
+        return bends.min()
+    }
+
+    private static func hingeHipAngle(_ joints: [PoseJoint: PosePoint]) -> Double? {
+        guard let side = bestSide(joints, parts: [.shoulder, .hip, .knee]),
+              let shoulder = point(joints, side, .shoulder),
+              let hip = point(joints, side, .hip),
+              let knee = point(joints, side, .knee) else { return nil }
+        return angle(shoulder, hip, knee)
+    }
+
+    private static func bridgeHipAngle(_ joints: [PoseJoint: PosePoint]) -> Double? {
+        hingeHipAngle(joints)
     }
 }

@@ -60,6 +60,7 @@ struct WorkoutFlowView: View {
 /// Active view (proposal §2.3): one exercise at a time, timer, next up, skip / rest controls.
 struct ActiveSessionView: View {
     let player: SessionPlayer
+    @Environment(EmberStore.self) private var store
     @State private var confirmEnd = false
     @State private var howTo: Exercise?
     @State private var wasPausedBeforeHowTo = false
@@ -98,7 +99,16 @@ struct ActiveSessionView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     if showFormCheck, player.phase == .work, let item = player.current {
-                        FormCheckPanel(exerciseId: item.exerciseID)
+                        FormCheckPanel(
+                            exerciseId: item.exerciseID,
+                            countingEnabled: player.isRepWork && !player.isPaused,
+                            onRepCounted: {
+                                player.logRep()
+                                if store.settings.haptics {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                }
+                            }
+                        )
                     } else {
                         figure
                     }
