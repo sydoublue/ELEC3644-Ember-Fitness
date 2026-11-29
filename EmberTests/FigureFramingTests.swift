@@ -137,8 +137,18 @@ final class FigureFramingTests: XCTestCase {
     func testRepWorkPinsASmallerRingAboveTheControls() {
         XCTAssertEqual(ActiveSessionLayout.ringDiameter(isRepWork: false), 190)
         XCTAssertEqual(ActiveSessionLayout.ringDiameter(isRepWork: true), 160)
-        XCTAssertFalse(ActiveSessionLayout.pinsTimerAboveControls(isRepWork: false))
-        XCTAssertTrue(ActiveSessionLayout.pinsTimerAboveControls(isRepWork: true))
+        XCTAssertFalse(ActiveSessionLayout.pinsTimerAboveControls(phase: .work, isRepWork: false))
+        XCTAssertTrue(ActiveSessionLayout.pinsTimerAboveControls(phase: .work, isRepWork: true))
+    }
+
+    func testRestPinsTheCountdownAboveTheControls() {
+        // Rest uses the full 190pt ring, reserved above the rest buttons.
+        XCTAssertEqual(ActiveSessionLayout.ringDiameter(isRepWork: false), 190)
+        XCTAssertTrue(ActiveSessionLayout.pinsTimerAboveControls(phase: .rest, isRepWork: false))
+        // Timed work and get-ready keep the ring in the scrolling stack.
+        XCTAssertFalse(ActiveSessionLayout.pinsTimerAboveControls(phase: .work, isRepWork: false))
+        XCTAssertFalse(ActiveSessionLayout.pinsTimerAboveControls(phase: .getReady, isRepWork: false))
+        XCTAssertFalse(ActiveSessionLayout.pinsTimerAboveControls(phase: .finished, isRepWork: false))
     }
 
 

@@ -113,7 +113,7 @@ struct ActiveSessionView: View {
                         figure
                     }
                     titleBlock
-                    if !player.isRepWork {
+                    if !ActiveSessionLayout.pinsTimerAboveControls(phase: player.phase, isRepWork: player.isRepWork) {
                         timer
                     }
                     nextUp
@@ -122,7 +122,7 @@ struct ActiveSessionView: View {
                 .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
-            if player.isRepWork {
+            if ActiveSessionLayout.pinsTimerAboveControls(phase: player.phase, isRepWork: player.isRepWork) {
                 timer
                     .padding(.top, 4)
             }
@@ -350,9 +350,14 @@ struct ActiveSessionView: View {
     }
 }
 
-/// Layout numbers for the active session. Rep work pins a slightly smaller ring above "Log a rep".
+/// Layout numbers for the active session.
+/// Rep work pins a slightly smaller ring above "Log a rep".
+/// Rest pins the countdown above the skip/add-rest buttons so a long next-move
+/// name and instruction cannot cover the clock.
 enum ActiveSessionLayout {
     static func ringDiameter(isRepWork: Bool) -> CGFloat { isRepWork ? 160 : 190 }
-    static func pinsTimerAboveControls(isRepWork: Bool) -> Bool { isRepWork }
+    static func pinsTimerAboveControls(phase: SessionPlayer.Phase, isRepWork: Bool) -> Bool {
+        isRepWork || phase == .rest
+    }
 }
 
