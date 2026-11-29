@@ -11,13 +11,27 @@ struct ExerciseFigureView: View {
     var speed: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var playbackStartedAt: Date?
+    @State private var elapsedBeforePlayback: TimeInterval = 0
+
+    private var isPlaying: Bool { animated && !reduceMotion }
 
     var body: some View {
         let m = FigureMotion.motion(for: motion)
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animated || reduceMotion)) { timeline in
-            let t = (animated && !reduceMotion) ? timeline.date.timeIntervalSinceReferenceDate * speed : m.cycle * 0.25
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { timeline in
+            let elapsed = reduceMotion ? 0 : playbackTime(at: timeline.date)
+            let t = m.cycle * 0.25 + elapsed * speed
             Canvas { context, size in
                 draw(m.pose(at: t), motion: m, in: &context, size: size)
+            }
+        }
+        .onChange(of: isPlaying, initial: true) { _, playing in
+            let now = Date()
+            if playing {
+                playbackStartedAt = now
+            } else {
+                elapsedBeforePlayback = playbackTime(at: now)
+                playbackStartedAt = nil
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -28,6 +42,11 @@ struct ExerciseFigureView: View {
             }
         }
         .accessibilityHidden(true)
+    }
+
+    private func playbackTime(at date: Date) -> TimeInterval {
+        guard let playbackStartedAt else { return elapsedBeforePlayback }
+        return elapsedBeforePlayback + max(0, date.timeIntervalSince(playbackStartedAt))
     }
 
     private func draw(_ pose: FigurePose, motion: FigureMotion, in ctx: inout GraphicsContext, size: CGSize) {
