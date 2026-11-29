@@ -48,6 +48,18 @@ final class FigureFramingTests: XCTestCase {
         XCTAssertLessThanOrEqual(framing.apply(motion.drawingBounds()).maxY, 1 - padding + epsilon)
     }
 
+    func testSkaterKeepsStandingSizeInsideThePreview() {
+        let squat = FigureMotion.motion(for: .squat)
+        let squatHeight = squat.framing().apply(squat.drawingBounds()).height
+        let motion = FigureMotion.motion(for: .skater)
+        let framing = motion.framing()
+        let fitted = framing.apply(motion.drawingBounds())
+        XCTAssertEqual(framing.scale, 1, accuracy: epsilon, "skater should not be scaled down")
+        XCTAssertTrue(isComfortablyInside(fitted), "skater still overflows after framing: \(fitted)")
+        XCTAssertGreaterThan(fitted.height, squatHeight - 0.04, "skater should stay close to standing height (squat \(squatHeight), skater \(fitted.height))")
+        XCTAssertLessThan(motion.drawingBounds().width, 1, "skater travel should stay within the unit square")
+    }
+
     func testRepWorkPinsASmallerRingAboveTheControls() {
         XCTAssertEqual(ActiveSessionLayout.ringDiameter(isRepWork: false), 190)
         XCTAssertEqual(ActiveSessionLayout.ringDiameter(isRepWork: true), 160)

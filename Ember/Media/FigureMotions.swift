@@ -304,9 +304,15 @@ extension FigureMotion {
                                          P(torso: 85, head: 82, uaN: 180, faN: 180, uaF: 182, faF: 182, thN: 185, shN: 178, thF: 268, shF: 272)],
                                 cycle: 3.0)
         case .skater:
-            return FigureMotion(frames: [P(torso: 25, head: 20, uaN: 215, faN: 205, uaF: 130, faF: 120, thN: 165, shN: 185, thF: 230, shF: 245, ax: 0.62),
-                                         P(torso: -25, head: -20, uaN: 230, faN: 240, uaF: 145, faF: 155, thN: 130, shN: 115, thF: 195, shF: 175, anchor: .footF, ax: 0.38)],
-                                cycle: 1.4)
+            // Hip-anchored landings and a short hop so the side-to-side travel
+            // stays in frame at standing size. Switching foot anchors used to
+            // stretch the lerp and force the preview to shrink.
+            return FigureMotion(frames: [
+                P(torso: 16, head: 12, uaN: 205, faN: 200, uaF: 135, faF: 125, thN: 168, shN: 188, thF: 215, shF: 228, anchor: .hip, ax: 0.57, ay: 0.526),
+                P(torso: -10, head: -8, uaN: 215, faN: 220, uaF: 145, faF: 140, thN: 150, shN: 205, thF: 205, shF: 155, anchor: .hip, ax: 0.50, ay: 0.496),
+                P(torso: -16, head: -12, uaN: 225, faN: 235, uaF: 155, faF: 160, thN: 145, shN: 132, thF: 192, shF: 172, anchor: .hip, ax: 0.43, ay: 0.526),
+                P(torso: 10, head: 8, uaN: 160, faN: 155, uaF: 215, faF: 220, thN: 155, shN: 205, thF: 210, shF: 150, anchor: .hip, ax: 0.50, ay: 0.496)
+            ], cycle: 1.4)
         // Push
         case .wallPush:
             return FigureMotion(frames: [P(torso: 12, head: 10, uaN: 95, faN: 92, uaF: 97, faF: 94, thN: 192, shN: 192, thF: 194, shF: 194, ax: 0.36),
