@@ -12,7 +12,7 @@ Native iOS app in **SwiftUI (iOS 17+)**. There is no account, and all data stays
 1. Install **Xcode 16 or newer** (Xcode 26 also turns on the Apple Intelligence coach).
 2. Open `Ember.xcodeproj`.
 3. Select the **Ember** target → *Signing & Capabilities* → choose your **Team**.
-   Change the bundle ID `com.ember.fitness` to one you own, e.g. `com.<yourname>.ember`.
+   The app bundle ID is already `hk.hku.elec3644.Ember` (unit tests use `hk.hku.elec3644.EmberTests`).
 4. Pick an iPhone (real device or simulator) and press **⌘R**.
 5. Press **⌘U** to run the unit tests: the rule engine, feedback bias, coach intent parser and body-scan analyser.
 
@@ -100,7 +100,7 @@ EmberTests/        XCTest: generator rules & determinism, store bias, intent par
 ## 5. Getting it on the App Store
 
 1. **Apple Developer Program** membership (US$99/yr) is required to publish.
-2. In Xcode, set a unique **bundle ID** and your **Team**, and leave *Automatically manage signing* on.
+2. In Xcode, the app already uses the bundle ID `hk.hku.elec3644.Ember`. Choose your **Team**, and leave *Automatically manage signing* on.
 3. In **App Store Connect**, go to *Apps → +* → New App, using the same bundle ID. Choose the primary category **Health & Fitness**.
 4. **App Privacy**: choose **"Data Not Collected"**. Ember has no servers, no analytics and no account. `PrivacyInfo.xcprivacy` is already included.
 5. **Privacy Policy URL** is required. A one-page policy is enough, along these lines: "All data stays on your device. The camera is used live for Body Scan and nothing is recorded or uploaded. Optional YouTube demos are loaded from YouTube."

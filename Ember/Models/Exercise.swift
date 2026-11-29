@@ -66,7 +66,8 @@ struct Exercise: Identifiable, Codable, Hashable {
     var needsGroundLying: Bool {
         if isRecovery { return false }
         switch motion {
-        case .bridge, .singleBridge, .deadBug, .birdDog, .bicycle, .crunch, .hollowHold, .superman, .catCow:
+        case .bridge, .singleBridge, .deadBug, .birdDog, .bicycle, .crunch, .hollowHold, .superman, .catCow,
+             .sideLegLift, .kneePush:
             return true
         default:
             return false

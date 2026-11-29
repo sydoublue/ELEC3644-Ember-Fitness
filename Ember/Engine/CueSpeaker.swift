@@ -6,6 +6,8 @@ final class CueSpeaker {
     private let synth = AVSpeechSynthesizer()
     var voiceEnabled = true
     var hapticsEnabled = true
+    /// Phrases passed to `say`. Used by tests; the app ignores this.
+    private(set) var spoken: [String] = []
 
     init() {
         // Duck other audio (music) instead of stopping it.
@@ -13,6 +15,7 @@ final class CueSpeaker {
     }
 
     func say(_ text: String) {
+        spoken.append(text)
         guard voiceEnabled else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
         let utterance = AVSpeechUtterance(string: text)

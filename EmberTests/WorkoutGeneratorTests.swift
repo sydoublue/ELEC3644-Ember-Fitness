@@ -68,7 +68,19 @@ final class WorkoutGeneratorTests: XCTestCase {
         XCTAssertTrue(plan.excluded.contains { $0.reason.contains("lying or kneeling") })
         XCTAssertTrue(plan.explanation.contains { $0.contains("lie or kneel") })
         XCTAssertTrue(ExerciseLibrary.exercise("glute-bridge")?.needsGroundLying == true)
+        XCTAssertTrue(ExerciseLibrary.exercise("side-leg-lift")?.needsGroundLying == true)
+        XCTAssertTrue(ExerciseLibrary.exercise("knee-push-up")?.needsGroundLying == true)
         XCTAssertTrue(ExerciseLibrary.exercise("push-up")?.needsGroundLying == false)
+        XCTAssertTrue(ExerciseLibrary.exercise("forearm-plank")?.needsGroundLying == false)
+        XCTAssertTrue(ExerciseLibrary.exercise("mountain-climbers")?.needsGroundLying == false)
+
+        let outdoor = SetupInput(feeling: .veryLow, duration: 30, location: .outdoors)
+        XCTAssertNotNil(generator.exclusionReason(for: ExerciseLibrary.exercise("side-leg-lift")!, input: outdoor))
+        XCTAssertNotNil(generator.exclusionReason(for: ExerciseLibrary.exercise("knee-push-up")!, input: outdoor))
+        XCTAssertNil(generator.exclusionReason(for: ExerciseLibrary.exercise("push-up")!, input: outdoor))
+        let easyOutdoor = generator.generate(outdoor)
+        XCTAssertFalse(easyOutdoor.items.contains { $0.exerciseID == "side-leg-lift" || $0.exerciseID == "knee-push-up" })
+        XCTAssertTrue(easyOutdoor.items.allSatisfy { !$0.exercise.needsGroundLying })
     }
 
     func testLegacyDormAndHotelDecodeAsQuietRoom() throws {
@@ -414,6 +426,105 @@ final class SessionPlayerTests: XCTestCase {
         player.completeCurrentExercise()
         XCTAssertEqual(player.results.first?.status, .completed)
         XCTAssertEqual(player.results.first?.completedReps, 2)
+    }
+
+    private func countedPlan(exerciseID: String, targetReps: Int) -> WorkoutPlan {
+        WorkoutPlan(
+            input: SetupInput(),
+            items: [
+                PlanItem(id: 0, exerciseID: exerciseID, workSeconds: 40, restSeconds: 20,
+                         isRecovery: false, reason: nil, targetReps: targetReps),
+                PlanItem(id: 1, exerciseID: "wall-push-up", workSeconds: 40, restSeconds: 0,
+                         isRecovery: false, reason: nil, targetReps: 8)
+            ],
+            explanation: [],
+            excluded: [],
+            notices: []
+        )
+    }
+
+    /// Timed work fires `.halfway` once elapsed reaches `duration / 2`.
+    /// Counted per-side sets use the same rule: at or after true halfway (4 of 7, 5 of 10).
+    func testPerSideRepSetSaysSwitchSidesOnceAtHalfway() {
+        XCTAssertEqual(ExerciseLibrary.exercise("reverse-lunge")?.perSide, true)
+        let player = SessionPlayer(plan: countedPlan(exerciseID: "reverse-lunge", targetReps: 10))
+        let speaker = CueSpeaker()
+        speaker.voiceEnabled = false
+        speaker.hapticsEnabled = false
+        player.onEvent = { speaker.handle($0, player: player) }
+
+        player.skipExercise()
+        XCTAssertEqual(player.phase, .work)
+        XCTAssertEqual(speaker.spoken.last, "Reverse lunge. Switch sides halfway. Go!")
+
+        for _ in 1..<5 {
+            player.logRep()
+        }
+        XCTAssertEqual(player.loggedReps, 4)
+        XCTAssertFalse(speaker.spoken.contains("Switch sides."))
+
+        player.logRep()
+        XCTAssertEqual(player.loggedReps, 5)
+        XCTAssertEqual(player.phase, .work)
+        XCTAssertEqual(speaker.spoken.filter { $0 == "Switch sides." }.count, 1)
+
+        for _ in 6..<10 {
+            player.logRep()
+        }
+        XCTAssertEqual(player.loggedReps, 9)
+        XCTAssertEqual(player.phase, .work)
+        XCTAssertEqual(speaker.spoken.filter { $0 == "Switch sides." }.count, 1)
+
+        player.logRep()
+        XCTAssertEqual(player.phase, .rest)
+        XCTAssertEqual(speaker.spoken.filter { $0 == "Switch sides." }.count, 1)
+    }
+
+    func testOddPerSideRepTargetCuesAfterTrueHalfway() {
+        let player = SessionPlayer(plan: countedPlan(exerciseID: "reverse-lunge", targetReps: 7))
+        var halfways = 0
+        player.onEvent = { event in
+            if case .halfway = event { halfways += 1 }
+        }
+
+        player.skipExercise()
+        for _ in 1...3 { player.logRep() }
+        XCTAssertEqual(halfways, 0)
+        XCTAssertEqual(player.loggedReps, 3)
+
+        player.logRep()
+        XCTAssertEqual(player.loggedReps, 4)
+        XCTAssertEqual(halfways, 1)
+        XCTAssertEqual(player.phase, .work)
+
+        for _ in 5...6 { player.logRep() }
+        XCTAssertEqual(halfways, 1)
+        player.logRep()
+        XCTAssertEqual(player.phase, .rest)
+        XCTAssertEqual(halfways, 1)
+    }
+
+    func testNonPerSideRepSetDoesNotSaySwitchSides() {
+        XCTAssertEqual(ExerciseLibrary.exercise("push-up")?.perSide, false)
+        let player = SessionPlayer(plan: countedPlan(exerciseID: "push-up", targetReps: 10))
+        let speaker = CueSpeaker()
+        speaker.voiceEnabled = false
+        speaker.hapticsEnabled = false
+        var halfways = 0
+        player.onEvent = { event in
+            if case .halfway = event { halfways += 1 }
+            speaker.handle(event, player: player)
+        }
+
+        player.skipExercise()
+        XCTAssertEqual(speaker.spoken.last, "Push-up. Go!")
+        for _ in 1...10 {
+            player.logRep()
+        }
+        XCTAssertEqual(player.phase, .rest)
+        XCTAssertEqual(halfways, 0)
+        XCTAssertFalse(speaker.spoken.contains("Switch sides."))
+        XCTAssertFalse(speaker.spoken.contains("Halfway."))
     }
 
     func testTotalTimeIncludesActualTimeSpentOnRepWork() {

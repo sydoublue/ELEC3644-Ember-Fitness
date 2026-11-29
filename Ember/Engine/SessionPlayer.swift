@@ -127,6 +127,14 @@ final class SessionPlayer {
     func logRep() {
         guard phase == .work, let target = current?.targetReps, target > 0 else { return }
         loggedReps = min(target, loggedReps + 1)
+        // Match timed work: fire at or after true halfway, once per set, and not on the finishing rep.
+        if !announcedHalfway,
+           current?.exercise.perSide == true,
+           loggedReps < target,
+           Double(loggedReps) >= Double(target) / 2 {
+            announcedHalfway = true
+            onEvent?(.halfway)
+        }
         if loggedReps >= target {
             completeCurrentExercise()
         }
