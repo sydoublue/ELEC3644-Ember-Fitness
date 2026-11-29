@@ -78,7 +78,7 @@ struct HomeView: View {
             .font(.ember(13, .bold))
             .foregroundStyle(.white.opacity(0.85))
 
-            Text("A quick workout,\nshaped to how you feel.")
+            Text("A quick workout based on how you feel.")
                 .font(.ember(26, .bold))
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
@@ -145,7 +145,7 @@ struct HomeView: View {
                 RingProgress(progress: progress, lineWidth: 11)
                 VStack(spacing: 0) {
                     Text("\(minutes)").font(.ember(24, .bold)).foregroundStyle(Theme.ink).monospacedDigit()
-                    Text("of \(goal) min").font(.ember(11)).foregroundStyle(Theme.inkSoft)
+                    Text("of \(goal) mins").font(.ember(11)).foregroundStyle(Theme.inkSoft)
                 }
             }
             .frame(width: 96, height: 96)
@@ -156,7 +156,7 @@ struct HomeView: View {
                     metric(value: "\(store.streakDays)", label: "day streak", symbol: "flame.fill", tint: Theme.ember)
                     metric(value: "\(weekSessions)", label: "sessions", symbol: "bolt.fill", tint: Theme.amber)
                 }
-                Text(progress >= 1 ? "Goal reached. Nice!" : "\(max(0, goal - minutes)) min to your goal")
+                Text(progress >= 1 ? "Goal reached. Nice!" : "\(goal - minutes) \(goal - minutes == 1 ? "minute" : "minutes") left to reach your weekly goal!")
                     .font(.ember(13))
                     .foregroundStyle(progress >= 1 ? Theme.good : Theme.inkSoft)
             }
@@ -234,7 +234,7 @@ struct HomeView: View {
                             .font(.ember(13)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading)
                     } else {
                         Text("Try the AI Body Scan").font(.ember(16, .bold)).foregroundStyle(Theme.ink)
-                        Text("Your camera checks posture & movement, then picks exercises for you.")
+                        Text("Scan your posture and movement to get exercise suggestions tailored to you.")
                             .font(.ember(13)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading)
                     }
                 }

@@ -38,11 +38,11 @@ struct InsightsView: View {
     private var tiles: some View {
         let total = store.activities.reduce(0) { $0 + $1.minutes }
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            StatTile(value: "\(store.minutesThisWeek)", label: "min this week", symbol: "calendar", tint: Theme.ember)
-            StatTile(value: "\(store.streakDays)", label: "day streak", symbol: "flame.fill", tint: Theme.amber)
+            StatTile(value: "\(store.minutesThisWeek)", label: "Mins this week", symbol: "calendar", tint: Theme.ember)
+            StatTile(value: "\(store.streakDays)", label: "Day streak", symbol: "flame.fill", tint: Theme.amber)
             StatTile(value: "\(store.sessions.count)", label: "Ember sessions", symbol: "bolt.fill", tint: Theme.calm)
             StatTile(value: total >= 120 ? String(format: "%.1f h", Double(total) / 60) : "\(total) min",
-                     label: "all time", symbol: "hourglass", tint: Theme.good)
+                     label: "Total activity time", symbol: "hourglass", tint: Theme.good)
         }
     }
 

@@ -7,6 +7,8 @@ Native iOS app in **SwiftUI (iOS 17+)**. There is no account, and all data stays
 
 ## 1. Run it
 
+> **AI Coach:** no key is built in. In the app, open Settings → **AI Coach**, choose a company (DeepSeek, OpenAI, Gemini, Claude, Qwen, OpenRouter or any OpenAI-compatible service), paste your own API key and tap **Test connection**.
+
 1. Install **Xcode 16 or newer** (Xcode 26 also turns on the Apple Intelligence coach).
 2. Open `Ember.xcodeproj`.
 3. Select the **Ember** target → *Signing & Capabilities* → choose your **Team**.

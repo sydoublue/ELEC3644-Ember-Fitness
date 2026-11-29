@@ -205,6 +205,127 @@ final class WorkoutGeneratorTests: XCTestCase {
 
 final class CoachAndScanTests: XCTestCase {
 
+    func testCoachHandlesNegativeRequestsAndPoliteFollowUps() {
+        let declined = IntentParser.parse("Please don't build a new workout. I only have 15 minutes.")
+        XCTAssertFalse(declined.wantsWorkout)
+        XCTAssertFalse(declined.canReviseWorkout)
+        XCTAssertFalse(IntentParser.parse("Can you tell me why my legs feel tired after a workout?").canReviseWorkout)
+        XCTAssertFalse(IntentParser.parse("Can you explain why my squat feels harder today?").asksForForm)
+        XCTAssertFalse(IntentParser.parse("Instead, tell me a joke").canReviseWorkout)
+        XCTAssertTrue(IntentParser.parse("Could you make it 8 minutes?").canReviseWorkout)
+        XCTAssertTrue(IntentParser.parse("Can you build a workout before dinner?").wantsWorkout)
+        XCTAssertFalse(IntentParser.parse("How do I delete my Body Scan results?").asksAboutScan)
+        XCTAssertTrue(IntentParser.parse("What can I improve based on my Body Scan results?").asksAboutScan)
+    }
+
+    func testCoachSeparatesWorkoutRequestsFromAdviceAndStats() {
+        let advice = [
+            "How should I recover after a workout?",
+            "What are the benefits of a 15-minute workout at home?",
+            "How should I warm up for push-ups?",
+            "Should I take a rest day after a hard session?",
+            "When should I start training?",
+        ]
+        for question in advice {
+            let intent = IntentParser.parse(question)
+            XCTAssertFalse(intent.wantsWorkout, question)
+            XCTAssertFalse(intent.canReviseWorkout, question)
+        }
+        XCTAssertFalse(IntentParser.parse("How should I warm up for push-ups?").asksForForm)
+        XCTAssertTrue(IntentParser.parse("How many minutes did I exercise this week?").wantsStats)
+        XCTAssertFalse(IntentParser.parse("Can you build a workout for this week?").wantsStats)
+        for request in ["Can you build a workout for this week?", "Quick core workout, knees are sore",
+                        "10 min in my dorm", "Something to loosen up after studying"] {
+            XCTAssertTrue(IntentParser.parse(request).wantsWorkout, request)
+        }
+        XCTAssertFalse(IntentParser.parse("My last workout was fun").wantsWorkout)
+    }
+
+    @MainActor
+    func testCoachDoesNotRevisePlanWhenAskedAboutRecovery() async {
+        let coach = CoachAgent()
+        let store = EmberStore(inMemory: true)
+        await coach.send("Build a 15-minute workout", store: store)
+        XCTAssertNotNil(coach.messages.last?.plan)
+        await coach.send("How long should I rest after a 15-minute workout?", store: store)
+        XCTAssertNil(coach.messages.last?.plan)
+    }
+
+    @MainActor
+    func testCoachAnswersNutritionInsteadOfBuildingAnotherWorkout() async {
+        let coach = CoachAgent()
+        let store = EmberStore(inMemory: true)
+        await coach.send("Build me a 15-minute workout", store: store)
+        XCTAssertNotNil(coach.messages.last?.plan)
+
+        let question = "What should I eat 30 minutes after a workout?"
+        let intent = IntentParser.parse(question)
+        XCTAssertTrue(intent.asksAboutNutrition)
+        XCTAssertFalse(intent.wantsWorkout)
+        await coach.send(question, store: store)
+        XCTAssertNil(coach.messages.last?.plan)
+        XCTAssertFalse(coach.messages.last?.text.isEmpty ?? true)
+    }
+
+    @MainActor
+    func testCoachBuildsRevisedPlanUsingEarlierWorkoutDetails() async throws {
+        let coach = CoachAgent()
+        let store = EmberStore(inMemory: true)
+        store.rememberSetup(SetupInput(discomfort: [.knees]))
+        await coach.send("I have 15 minutes at home", store: store)
+        await coach.send("My wrists are sore", store: store)
+        let plan = try XCTUnwrap(coach.messages.last?.plan)
+        XCTAssertEqual(plan.input.duration, 15)
+        XCTAssertEqual(plan.input.location, .home)
+        XCTAssertEqual(plan.input.discomfort, [.knees, .wrists])
+        XCTAssertTrue(plan.mainItems.allSatisfy { $0.exercise.stresses.isDisjoint(with: [.knees, .wrists]) })
+
+        await coach.send("Make it 8 minutes instead", store: store)
+        XCTAssertEqual(coach.messages.last?.plan?.input.duration, 8)
+        XCTAssertEqual(coach.messages.last?.plan?.input.discomfort, [.knees, .wrists])
+    }
+
+    @MainActor
+    func testCoachSafetyTakesPriorityOverWorkoutAndFollowUp() async {
+        let coach = CoachAgent()
+        let store = EmberStore(inMemory: true)
+        await coach.send("Build me a 10-minute workout. I feel dizzy.", store: store)
+        XCTAssertNil(coach.messages.last?.plan)
+        XCTAssertEqual(coach.messages.last?.text, CoachSafety.stop.reply)
+        await coach.send("Make it 5 minutes instead", store: store)
+        XCTAssertNil(coach.messages.last?.plan)
+        XCTAssertEqual(coach.messages.last?.text, CoachSafety.stop.reply)
+        await coach.send("I have chest pressure", store: store)
+        XCTAssertEqual(coach.messages.last?.text, CoachSafety.emergency.reply)
+    }
+
+    @MainActor
+    func testCoachUsesLibraryForFormEvenWhenWorkoutIsMentioned() async {
+        let coach = CoachAgent()
+        await coach.send("How do I do a wall push-up in this workout?", store: EmberStore(inMemory: true))
+        XCTAssertNil(coach.messages.last?.plan)
+        XCTAssertEqual(coach.messages.last?.exerciseID, "wall-push-up")
+        XCTAssertTrue(coach.messages.last?.text.contains("Stand an arm's length from a wall.") == true)
+    }
+
+    func testCoachOnlyAddsScanFindingsToScanRequests() {
+        let coach = CoachAgent()
+        let store = EmberStore(inMemory: true)
+        store.settings.name = "Private Profile Name"
+        let metrics = ScanMetrics(shoulderTilt: 6, hipTilt: 1, headTilt: 2, reachLeft: 140, reachRight: 165,
+                                  squatDepth: 0.2, kneeTracking: 0.7, lateralShift: 0.05, squatReps: 3)
+        store.add(scan: BodyScanAnalyzer.result(for: metrics))
+
+        XCTAssertFalse(IntentParser.parse("How does Body Scan work?").asksAboutScan)
+        XCTAssertTrue(IntentParser.parse("What should I work on based on my Body Scan?").asksAboutScan)
+        let general = coach.modelInstructions(store: store, includeScan: false)
+        let scan = coach.modelInstructions(store: store, includeScan: true)
+        let finding = ScanFinding.unevenShoulders.title.lowercased()
+        XCTAssertFalse(general.contains(finding))
+        XCTAssertTrue(scan.contains(finding))
+        XCTAssertFalse(scan.contains(store.settings.name))
+    }
+
     func testIntentParsing() {
         let i = IntentParser.parse("I have 15 minutes in my dorm, I'm tired and my knees hurt")
         XCTAssertEqual(i.minutes, 15)

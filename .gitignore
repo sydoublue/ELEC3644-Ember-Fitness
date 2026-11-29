@@ -3,3 +3,4 @@ xcuserdata/
 DerivedData/
 build/
 *.xcuserstate
+Ember/Config/Secrets.swift
