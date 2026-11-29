@@ -63,7 +63,7 @@ struct CoachView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { router.showSettings = true } label: { Image(systemName: "key.fill") }
+                    Button { router.showSettings = true } label: { Image(systemName: "gearshape.fill") }
                         .accessibilityLabel("AI Coach settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {

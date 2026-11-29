@@ -87,10 +87,6 @@ struct VideoTabView: View {
         let rows = library.items(in: category)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                Text(category.detail)
-                    .font(.ember(15))
-                    .foregroundStyle(Theme.inkSoft)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 if rows.isEmpty, library.problem == nil {
                     Text("Nothing in this section.")
                         .font(.ember(15))
