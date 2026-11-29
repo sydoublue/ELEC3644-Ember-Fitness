@@ -6,6 +6,8 @@ struct ExerciseFigureView: View {
     var tint: Color = Theme.ember
     var animated = true
     var showsGround = true
+    var showsViewLabel = true
+    var viewLabelFont: CGFloat = 11
     var speed: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -19,6 +21,12 @@ struct ExerciseFigureView: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
+        .overlay(alignment: .bottomLeading) {
+            if showsViewLabel {
+                MotionViewBadge(view: motion.previewView, fontSize: viewLabelFont)
+                    .padding(max(3, viewLabelFont * 0.35))
+            }
+        }
         .accessibilityHidden(true)
     }
 
@@ -80,6 +88,22 @@ struct ExerciseFigureView: View {
     }
 }
 
+
+/// Small Front / Side tag on every exercise preview.
+struct MotionViewBadge: View {
+    var view: MotionPreviewView
+    var fontSize: CGFloat = 11
+
+    var body: some View {
+        Text(view.title)
+            .font(.ember(fontSize, .semibold))
+            .foregroundStyle(Theme.ember)
+            .padding(.horizontal, fontSize * 0.55)
+            .padding(.vertical, fontSize * 0.18)
+            .background(Theme.background.opacity(0.92), in: Capsule())
+            .accessibilityHidden(true)
+    }
+}
 /// Rounded tile with the figure on a soft background — used in lists.
 struct ExerciseThumb: View {
     var exercise: Exercise
@@ -88,7 +112,8 @@ struct ExerciseThumb: View {
 
     var body: some View {
         let tint = Theme.color(for: exercise.category)
-        ExerciseFigureView(motion: exercise.motion, tint: tint, animated: animated)
+        ExerciseFigureView(motion: exercise.motion, tint: tint, animated: animated,
+                           viewLabelFont: max(8, size * 0.16))
             .padding(size * 0.06)
             .frame(width: size, height: size)
             .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))

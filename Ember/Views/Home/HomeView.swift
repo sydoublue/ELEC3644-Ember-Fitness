@@ -125,7 +125,7 @@ struct HomeView: View {
         .background {
             ZStack(alignment: .bottomTrailing) {
                 Theme.emberGradient
-                ExerciseFigureView(motion: .jumpingJack, tint: .white.opacity(0.18), showsGround: false, speed: 0.6)
+                ExerciseFigureView(motion: .jumpingJack, tint: .white.opacity(0.18), showsGround: false, showsViewLabel: false, speed: 0.6)
                     .frame(width: 170)
                     .offset(x: 30, y: 30)
             }

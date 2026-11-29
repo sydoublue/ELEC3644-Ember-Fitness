@@ -48,7 +48,41 @@ final class FigureFramingTests: XCTestCase {
         XCTAssertLessThanOrEqual(framing.apply(motion.drawingBounds()).maxY, 1 - padding + epsilon)
     }
 
+    func testEveryMotionKindIsTaggedFrontOrSide() {
+        let front: Set<MotionKind> = [
+            .jumpingJack, .skater, .sidePlank,
+            .armCircles, .wallAngel, .hipCircles,
+            .neckTilt, .shoulderRoll, .crossBody, .wristCircles
+        ]
+        XCTAssertEqual(Set(MotionKind.allCases.filter { $0.previewView == .front }), front)
+        XCTAssertEqual(Set(MotionKind.allCases.filter { $0.previewView == .side }),
+                       Set(MotionKind.allCases).subtracting(front))
+        XCTAssertEqual(MotionKind.allCases.count, front.count + Set(MotionKind.allCases).subtracting(front).count)
+        XCTAssertEqual(MotionPreviewView.front.title, "Front")
+        XCTAssertEqual(MotionPreviewView.side.title, "Side")
+        XCTAssertEqual(MotionKind.highKnees.previewView, .side, "high knees stay side so knee height reads clearly")
+    }
+
+    func testFrontTaggedMotionsUseFrontPoses() {
+        for kind in MotionKind.allCases {
+            let motion = FigureMotion.motion(for: kind)
+            XCTAssertFalse(motion.frames.isEmpty, "\(kind.rawValue) should have frames")
+            for (index, frame) in motion.frames.enumerated() {
+                if kind.previewView == .front {
+                    XCTAssertEqual(frame.sw, FigureMotion.frontShoulderWidth, accuracy: epsilon,
+                                   "\(kind.rawValue) frame \(index) should use front shoulder width")
+                    XCTAssertEqual(frame.hw, FigureMotion.frontHipWidth, accuracy: epsilon,
+                                   "\(kind.rawValue) frame \(index) should use front hip width")
+                } else {
+                    XCTAssertEqual(frame.sw, 0, accuracy: epsilon, "\(kind.rawValue) frame \(index) should be a side pose")
+                    XCTAssertEqual(frame.hw, 0, accuracy: epsilon, "\(kind.rawValue) frame \(index) should be a side pose")
+                }
+            }
+        }
+    }
+
     func testSkaterKeepsStandingSizeInsideThePreview() {
+        XCTAssertEqual(MotionKind.skater.previewView, .front)
         let squat = FigureMotion.motion(for: .squat)
         let squatHeight = squat.framing().apply(squat.drawingBounds()).height
         let motion = FigureMotion.motion(for: .skater)
@@ -58,6 +92,8 @@ final class FigureFramingTests: XCTestCase {
         XCTAssertTrue(isComfortablyInside(fitted), "skater still overflows after framing: \(fitted)")
         XCTAssertGreaterThan(fitted.height, squatHeight - 0.04, "skater should stay close to standing height (squat \(squatHeight), skater \(fitted.height))")
         XCTAssertLessThan(motion.drawingBounds().width, 1, "skater travel should stay within the unit square")
+        XCTAssertTrue(motion.frames.allSatisfy { $0.anchor == .hip }, "skater frames must share a hip anchor")
+        XCTAssertTrue(motion.frames.allSatisfy { $0.sw == FigureMotion.frontShoulderWidth }, "skater should be drawn from the front")
     }
 
     func testRepWorkPinsASmallerRingAboveTheControls() {

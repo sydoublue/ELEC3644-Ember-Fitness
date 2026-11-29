@@ -9,7 +9,7 @@ struct FigurePose {
     var torso: Double = 0, head: Double = 0
     var uaN: Double = 180, faN: Double = 180, uaF: Double = 180, faF: Double = 180
     var thN: Double = 180, shN: Double = 180, thF: Double = 180, shF: Double = 180
-    /// Shoulder / hip width — 0 for side views.
+    /// Shoulder / hip width. Set from `MotionKind.previewView` (0 for side views).
     var sw: Double = 0, hw: Double = 0
     var anchor: Anchor = .footN
     var ax: Double = 0.5, ay: Double = FigureMotion.ground
@@ -223,14 +223,17 @@ struct FigureFraming: Equatable {
 extension FigureMotion {
     private static let G = FigureMotion.ground
 
+    static let frontShoulderWidth = 0.13
+    static let frontHipWidth = 0.08
+
     private static func P(torso: Double = 0, head: Double = 0,
                           uaN: Double = 180, faN: Double = 180, uaF: Double = 180, faF: Double = 180,
                           thN: Double = 180, shN: Double = 180, thF: Double = 180, shF: Double = 180,
-                          front: Bool = false, anchor: FigurePose.Anchor = .footN,
+                          anchor: FigurePose.Anchor = .footN,
                           ax: Double = 0.5, ay: Double = FigureMotion.ground) -> FigurePose {
         FigurePose(torso: torso, head: head, uaN: uaN, faN: faN, uaF: uaF, faF: faF,
                    thN: thN, shN: shN, thF: thF, shF: shF,
-                   sw: front ? 0.13 : 0, hw: front ? 0.08 : 0, anchor: anchor, ax: ax, ay: ay)
+                   sw: 0, hw: 0, anchor: anchor, ax: ax, ay: ay)
     }
 
     private static let chair: [FigureProp] = [
@@ -247,6 +250,21 @@ extension FigureMotion {
     ]
 
     static func motion(for kind: MotionKind) -> FigureMotion {
+        designedMotion(for: kind).using(kind.previewView)
+    }
+
+    /// Apply the tagged camera so pose width always matches the Front / Side label.
+    func using(_ view: MotionPreviewView) -> FigureMotion {
+        var motion = self
+        let front = view == .front
+        for i in motion.frames.indices {
+            motion.frames[i].sw = front ? FigureMotion.frontShoulderWidth : 0
+            motion.frames[i].hw = front ? FigureMotion.frontHipWidth : 0
+        }
+        return motion
+    }
+
+    private static func designedMotion(for kind: MotionKind) -> FigureMotion {
         switch kind {
         // Legs
         case .squat:
@@ -278,8 +296,8 @@ extension FigureMotion {
                                          P(uaN: 215, faN: 160, uaF: 150, faF: 70, thF: 88, shF: 178, anchor: .footN, ay: G - 0.01)],
                                 cycle: 0.8)
         case .jumpingJack:
-            return FigureMotion(frames: [P(uaN: 172, faN: 174, uaF: 188, faF: 186, thN: 176, shN: 177, thF: 184, shF: 183, front: true, anchor: .hip, ay: 0.52),
-                                         P(uaN: 35, faN: 20, uaF: 325, faF: 340, thN: 158, shN: 158, thF: 202, shF: 202, front: true, anchor: .hip, ay: 0.545)],
+            return FigureMotion(frames: [P(uaN: 172, faN: 174, uaF: 188, faF: 186, thN: 176, shN: 177, thF: 184, shF: 183, anchor: .hip, ay: 0.52),
+                                         P(uaN: 35, faN: 20, uaF: 325, faF: 340, thN: 158, shN: 158, thF: 202, shF: 202, anchor: .hip, ay: 0.545)],
                                 cycle: 1.1)
         case .sideLegLift:
             return FigureMotion(frames: [P(torso: 270, head: 275, uaN: 120, faN: 70, uaF: 270, faF: 270, thN: 90, shN: 90, thF: 92, shF: 92, anchor: .hip, ax: 0.50, ay: G - 0.04),
@@ -304,14 +322,13 @@ extension FigureMotion {
                                          P(torso: 85, head: 82, uaN: 180, faN: 180, uaF: 182, faF: 182, thN: 185, shN: 178, thF: 268, shF: 272)],
                                 cycle: 3.0)
         case .skater:
-            // Hip-anchored landings and a short hop so the side-to-side travel
-            // stays in frame at standing size. Switching foot anchors used to
-            // stretch the lerp and force the preview to shrink.
+            // Front view so the left-right hop and single-leg landings read clearly.
+            // All frames are hip-anchored; switching foot anchors used to stretch the lerp.
             return FigureMotion(frames: [
-                P(torso: 16, head: 12, uaN: 205, faN: 200, uaF: 135, faF: 125, thN: 168, shN: 188, thF: 215, shF: 228, anchor: .hip, ax: 0.57, ay: 0.526),
-                P(torso: -10, head: -8, uaN: 215, faN: 220, uaF: 145, faF: 140, thN: 150, shN: 205, thF: 205, shF: 155, anchor: .hip, ax: 0.50, ay: 0.496),
-                P(torso: -16, head: -12, uaN: 225, faN: 235, uaF: 155, faF: 160, thN: 145, shN: 132, thF: 192, shF: 172, anchor: .hip, ax: 0.43, ay: 0.526),
-                P(torso: 10, head: 8, uaN: 160, faN: 155, uaF: 215, faF: 220, thN: 155, shN: 205, thF: 210, shF: 150, anchor: .hip, ax: 0.50, ay: 0.496)
+                P(torso: 8, head: 6, uaN: 240, faN: 250, uaF: 105, faF: 90, thN: 162, shN: 192, thF: 240, shF: 195, anchor: .hip, ax: 0.60, ay: 0.528),
+                P(torso: 0, uaN: 205, faN: 215, uaF: 155, faF: 145, thN: 155, shN: 200, thF: 210, shF: 160, anchor: .hip, ax: 0.50, ay: 0.508),
+                P(torso: -8, head: -6, uaN: 255, faN: 270, uaF: 120, faF: 110, thN: 120, shN: 165, thF: 198, shF: 168, anchor: .hip, ax: 0.40, ay: 0.528),
+                P(uaN: 155, faN: 145, uaF: 205, faF: 215, thN: 165, shN: 200, thF: 215, shF: 165, anchor: .hip, ax: 0.50, ay: 0.508)
             ], cycle: 1.4)
         // Push
         case .wallPush:
@@ -341,8 +358,8 @@ extension FigureMotion {
                                          P(torso: 78, head: 80, faN: 90, faF: 90, thN: 258, shN: 258, thF: 259, shF: 259, anchor: .elbowN, ax: 0.66, ay: G - 0.01)],
                                 cycle: 3.5)
         case .sidePlank:
-            return FigureMotion(frames: [P(torso: 75, head: 75, faN: 90, uaF: 345, faF: 345, thN: 255, shN: 255, thF: 255, shF: 255, front: true, anchor: .elbowN, ax: 0.70, ay: G - 0.01),
-                                         P(torso: 68, head: 70, faN: 90, uaF: 345, faF: 345, thN: 248, shN: 248, thF: 248, shF: 248, front: true, anchor: .elbowN, ax: 0.70, ay: G - 0.01)],
+            return FigureMotion(frames: [P(torso: 75, head: 75, faN: 90, uaF: 345, faF: 345, thN: 255, shN: 255, thF: 255, shF: 255, anchor: .elbowN, ax: 0.70, ay: G - 0.01),
+                                         P(torso: 68, head: 70, faN: 90, uaF: 345, faF: 345, thN: 248, shN: 248, thF: 248, shF: 248, anchor: .elbowN, ax: 0.70, ay: G - 0.01)],
                                 cycle: 3.0)
         case .shoulderTaps:
             return FigureMotion(frames: [P(torso: 65, head: 66, thN: 245, shN: 245, thF: 246, shF: 246, anchor: .handN, ax: 0.72),
@@ -374,19 +391,19 @@ extension FigureMotion {
                                 cycle: 3.0)
         // Mobility
         case .armCircles:
-            return FigureMotion(frames: [P(uaN: 90, faN: 90, uaF: 270, faF: 270, front: true),
-                                         P(uaN: 70, faN: 70, uaF: 290, faF: 290, front: true),
-                                         P(uaN: 90, faN: 90, uaF: 270, faF: 270, front: true),
-                                         P(uaN: 110, faN: 110, uaF: 250, faF: 250, front: true)], cycle: 1.6)
+            return FigureMotion(frames: [P(uaN: 90, faN: 90, uaF: 270, faF: 270),
+                                         P(uaN: 70, faN: 70, uaF: 290, faF: 290),
+                                         P(uaN: 90, faN: 90, uaF: 270, faF: 270),
+                                         P(uaN: 110, faN: 110, uaF: 250, faF: 250)], cycle: 1.6)
         case .wallAngel:
-            return FigureMotion(frames: [P(uaN: 100, faN: 10, uaF: 260, faF: 350, thN: 178, shN: 178, thF: 182, shF: 182, front: true),
-                                         P(uaN: 30, faN: 10, uaF: 330, faF: 350, thN: 178, shN: 178, thF: 182, shF: 182, front: true)],
+            return FigureMotion(frames: [P(uaN: 100, faN: 10, uaF: 260, faF: 350, thN: 178, shN: 178, thF: 182, shF: 182),
+                                         P(uaN: 30, faN: 10, uaF: 330, faF: 350, thN: 178, shN: 178, thF: 182, shF: 182)],
                                 cycle: 3.0)
         case .hipCircles:
-            return FigureMotion(frames: [P(uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 176, shN: 178, thF: 184, shF: 182, front: true, ax: 0.55),
-                                         P(torso: 8, uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 168, shN: 176, thF: 178, shF: 186, front: true, ax: 0.55),
-                                         P(uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 176, shN: 178, thF: 184, shF: 182, front: true, ax: 0.55),
-                                         P(torso: -8, uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 184, shN: 184, thF: 192, shF: 188, front: true, ax: 0.55)],
+            return FigureMotion(frames: [P(uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 176, shN: 178, thF: 184, shF: 182, ax: 0.55),
+                                         P(torso: 8, uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 168, shN: 176, thF: 178, shF: 186, ax: 0.55),
+                                         P(uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 176, shN: 178, thF: 184, shF: 182, ax: 0.55),
+                                         P(torso: -8, uaN: 150, faN: 240, uaF: 210, faF: 120, thN: 184, shN: 184, thF: 192, shF: 188, ax: 0.55)],
                                 cycle: 3.2)
         case .catCow:
             return FigureMotion(frames: [P(torso: 80, head: 110, uaN: 190, faN: 190, uaF: 190, faF: 190, thN: 180, shN: 270, thF: 180, shF: 270, anchor: .hip, ax: 0.38, ay: G - 0.19),
@@ -407,15 +424,15 @@ extension FigureMotion {
                                 cycle: 1.6)
         // Recovery
         case .neckTilt:
-            return FigureMotion(frames: [P(head: -25, front: true), P(head: 25, front: true)], cycle: 5.0)
+            return FigureMotion(frames: [P(head: -25), P(head: 25)], cycle: 5.0)
         case .shoulderRoll:
-            return FigureMotion(frames: [P(front: true), P(uaN: 165, faN: 175, uaF: 195, faF: 185, front: true)], cycle: 2.5)
+            return FigureMotion(frames: [P(), P(uaN: 165, faN: 175, uaF: 195, faF: 185)], cycle: 2.5)
         case .crossBody:
-            return FigureMotion(frames: [P(uaN: 270, faN: 270, uaF: 210, faF: 60, front: true),
-                                         P(uaN: 280, faN: 280, uaF: 215, faF: 70, front: true)], cycle: 4.0)
+            return FigureMotion(frames: [P(uaN: 270, faN: 270, uaF: 210, faF: 60),
+                                         P(uaN: 280, faN: 280, uaF: 215, faF: 70)], cycle: 4.0)
         case .wristCircles:
-            return FigureMotion(frames: [P(uaN: 160, faN: 60, uaF: 200, faF: 300, front: true),
-                                         P(uaN: 160, faN: 80, uaF: 200, faF: 280, front: true)], cycle: 1.4)
+            return FigureMotion(frames: [P(uaN: 160, faN: 60, uaF: 200, faF: 300),
+                                         P(uaN: 160, faN: 80, uaF: 200, faF: 280)], cycle: 1.4)
         case .childPose:
             return FigureMotion(frames: [P(torso: 95, head: 105, uaN: 100, faN: 95, uaF: 102, faF: 97, thN: 123, shN: 270, thF: 125, shF: 272, anchor: .kneeN, ax: 0.45, ay: G - 0.01),
                                          P(torso: 91, head: 101, uaN: 98, faN: 93, uaF: 100, faF: 95, thN: 123, shN: 270, thF: 125, shF: 272, anchor: .kneeN, ax: 0.45, ay: G - 0.01)],

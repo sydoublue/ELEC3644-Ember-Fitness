@@ -85,4 +85,30 @@ enum MotionKind: String, Codable, Hashable, CaseIterable {
     case plank, sidePlank, shoulderTaps, mountainClimber, deadBug, birdDog, bicycle, crunch, hollowHold
     case armCircles, wallAngel, hipCircles, catCow, inchworm, lungeReach, legSwing
     case neckTilt, shoulderRoll, crossBody, wristCircles, childPose, figure4, kneeMassage, seatedAnkle
+
+    /// Camera for the stick-figure preview, chosen by the plane of the main action.
+    /// Standing left-right moves are front; forward-back, lying, and kneeling moves are side.
+    /// High knees stay side so knee height remains easy to read.
+    var previewView: MotionPreviewView {
+        switch self {
+        case .jumpingJack, .skater, .sidePlank,
+             .armCircles, .wallAngel, .hipCircles,
+             .neckTilt, .shoulderRoll, .crossBody, .wristCircles:
+            return .front
+        default:
+            return .side
+        }
+    }
+}
+
+/// Whether the stick-figure preview is drawn from the front or the side.
+enum MotionPreviewView: String, Codable, Hashable, CaseIterable {
+    case front, side
+
+    var title: String {
+        switch self {
+        case .front: return "Front"
+        case .side: return "Side"
+        }
+    }
 }
