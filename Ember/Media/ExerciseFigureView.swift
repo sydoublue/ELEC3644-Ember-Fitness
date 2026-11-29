@@ -25,7 +25,11 @@ struct ExerciseFigureView: View {
     private func draw(_ pose: FigurePose, motion: FigureMotion, in ctx: inout GraphicsContext, size: CGSize) {
         let s = min(size.width, size.height)
         let ox = (size.width - s) / 2, oy = (size.height - s) / 2
-        func p(_ q: CGPoint) -> CGPoint { CGPoint(x: ox + q.x * s, y: oy + q.y * s) }
+        let framing = motion.framing()
+        func p(_ q: CGPoint) -> CGPoint {
+            let fitted = framing.apply(q)
+            return CGPoint(x: ox + fitted.x * s, y: oy + fitted.y * s)
+        }
 
         let propColor = Theme.inkSoft.opacity(0.35)
         if showsGround {

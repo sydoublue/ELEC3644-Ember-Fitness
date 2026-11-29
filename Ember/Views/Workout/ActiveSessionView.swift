@@ -113,13 +113,19 @@ struct ActiveSessionView: View {
                         figure
                     }
                     titleBlock
-                    timer
+                    if !player.isRepWork {
+                        timer
+                    }
                     nextUp
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
+            if player.isRepWork {
+                timer
+                    .padding(.top, 4)
+            }
             controls
         }
         .background {
@@ -260,13 +266,14 @@ struct ActiveSessionView: View {
     }
 
     private var timer: some View {
-        ZStack {
-            RingProgress(progress: player.isRepWork ? player.phaseProgress : 1 - player.phaseProgress, lineWidth: 14,
+        let ringSize = ActiveSessionLayout.ringDiameter(isRepWork: player.isRepWork)
+        return ZStack {
+            RingProgress(progress: player.isRepWork ? player.phaseProgress : 1 - player.phaseProgress, lineWidth: player.isRepWork ? 12 : 14,
                          tint: AnyShapeStyle(phaseTint))
             VStack(spacing: 2) {
                 if player.isRepWork {
                     Text("\(player.loggedReps)/\(player.targetReps)")
-                        .font(.system(size: 52, weight: .bold, design: .rounded))
+                        .font(.system(size: 44, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
@@ -286,7 +293,7 @@ struct ActiveSessionView: View {
                 }
             }
         }
-        .frame(width: 190, height: 190)
+        .frame(width: ringSize, height: ringSize)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(player.isRepWork
                             ? "\(player.loggedReps) of \(player.targetReps) reps"
@@ -342,3 +349,10 @@ struct ActiveSessionView: View {
         .animation(.easeInOut(duration: 0.25), value: player.phase)
     }
 }
+
+/// Layout numbers for the active session. Rep work pins a slightly smaller ring above "Log a rep".
+enum ActiveSessionLayout {
+    static func ringDiameter(isRepWork: Bool) -> CGFloat { isRepWork ? 160 : 190 }
+    static func pinsTimerAboveControls(isRepWork: Bool) -> Bool { isRepWork }
+}
+

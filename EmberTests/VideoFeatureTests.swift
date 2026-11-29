@@ -32,6 +32,16 @@ final class VideoFeatureTests: XCTestCase {
         let keptIDs = ["vcBig73ojpE", "bEv6CCg2BC8", "VL5Ab0T07e4", "SFsHPFhtEYQ", "geK1ZWHG0Pg", "uKJzojYBeiY"]
         XCTAssertTrue(keptIDs.allSatisfy { id in catalog.items.contains { $0.youtubeID == id } })
         XCTAssertEqual(shorts.first?.youtubeID, "SFsHPFhtEYQ")
+        XCTAssertEqual(shorts[0].sourceCredit, "Rémi GAILLARD")
+        XCTAssertEqual(shorts[1].sourceCredit, "Dude Perfect")
+        XCTAssertEqual(shorts[2].sourceCredit, "Dude Perfect")
+        // Former fitness shorts should no longer be in this section.
+        let retiredFitnessIDs = ["IODxDxX7oi4", "LYGQ1OVGAjI", "mECzqUIDWfU", "gcNh17Ckjgg", "m0GcZ24pK6k"]
+        XCTAssertTrue(retiredFitnessIDs.allSatisfy { id in !shorts.contains { $0.youtubeID == id } })
+        let funIDs = ["4rb8aOzy9t4", "SkVqJ1SGeL0", "qybUFnY7Y8w", "mSB71jNq-yQ", "F3uYgYq1uWQ"]
+        XCTAssertTrue(funIDs.allSatisfy { id in shorts.contains { $0.youtubeID == id } })
+        let shortCredits = Set(shorts.map(\.sourceCredit))
+        XCTAssertTrue(shortCredits.isSuperset(of: ["Simon's Cat", "The Dodo", "BBC Earth", "Blender", "Mr Bean"]))
         XCTAssertTrue(catalog.items.allSatisfy { YouTubeVideoID.isValid($0.youtubeID) })
         XCTAssertTrue(catalog.items.allSatisfy { !$0.youtubeID.contains(".") && !$0.youtubeID.contains("/") })
         XCTAssertTrue(catalog.items.allSatisfy { !$0.sourceCredit.isEmpty })

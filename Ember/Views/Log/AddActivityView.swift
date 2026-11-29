@@ -29,9 +29,10 @@ struct AddActivityView: View {
                     durationCard
                     VStack(alignment: .leading, spacing: 10) {
                         Text("How hard was it?").font(.ember(16, .semibold)).foregroundStyle(Theme.ink)
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             ForEach(1...5, id: \.self) { e in
-                                Chip(title: ["Easy", "Light", "Moderate", "Hard", "Max"][e - 1], isOn: effort == e) { effort = e }
+                                Chip(title: ["Easy", "Light", "Moderate", "Hard", "Max"][e - 1],
+                                     isOn: effort == e, expands: true) { effort = e }
                             }
                         }
                     }

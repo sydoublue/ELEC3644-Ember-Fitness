@@ -81,6 +81,19 @@ extension FigurePose {
     }
 }
 
+extension FigureJoints {
+    /// Every joint used to draw the figure, including the head centre.
+    var points: [CGPoint] {
+        [hip, shoulderC, shoulderN, shoulderF, hipN, hipF, neck, head,
+         elbowN, handN, elbowF, handF, kneeN, footN, kneeF, footF]
+    }
+
+    var limbPoints: [CGPoint] {
+        [hip, shoulderC, shoulderN, shoulderF, hipN, hipF, neck,
+         elbowN, handN, elbowF, handF, kneeN, footN, kneeF, footF]
+    }
+}
+
 /// Simple scenery drawn behind the figure.
 enum FigureProp {
     case rect(CGRect)
@@ -110,6 +123,98 @@ struct FigureMotion {
         let local = pos - Double(Int(pos))
         let eased = local * local * (3 - 2 * local)
         return frames[i].lerp(to: frames[j], eased)
+    }
+
+    /// Half the limb stroke width in unit space, matching `ExerciseFigureView`.
+    static let limbStrokeHalf = 0.045 / 2
+    /// Comfortable inset inside the unit preview square.
+    static let framePadding = 0.06
+
+    /// Axis-aligned drawing bounds over a full cycle, inflated for stroke and head radius.
+    func drawingBounds(samples: Int = 32) -> CGRect {
+        var minX = Double.greatestFiniteMagnitude
+        var minY = Double.greatestFiniteMagnitude
+        var maxX = -Double.greatestFiniteMagnitude
+        var maxY = -Double.greatestFiniteMagnitude
+
+        func include(_ p: CGPoint, radius: Double) {
+            minX = min(minX, p.x - radius)
+            maxX = max(maxX, p.x + radius)
+            minY = min(minY, p.y - radius)
+            maxY = max(maxY, p.y + radius)
+        }
+
+        let steps = max(samples, 2)
+        for i in 0...steps {
+            let joints = pose(at: cycle * Double(i) / Double(steps)).joints
+            include(joints.head, radius: FigureLengths.head)
+            for point in joints.limbPoints {
+                include(point, radius: FigureMotion.limbStrokeHalf)
+            }
+        }
+        for prop in props {
+            switch prop {
+            case .rect(let r):
+                include(r.origin, radius: 0.007)
+                include(CGPoint(x: r.maxX, y: r.maxY), radius: 0.007)
+            case .line(let a, let b):
+                include(a, radius: 0.007)
+                include(b, radius: 0.007)
+            }
+        }
+
+        guard minX.isFinite, maxX > minX, maxY > minY else {
+            return CGRect(x: 0, y: 0, width: 1, height: 1)
+        }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    /// Scale and shift that keeps the motion inside the padded unit square.
+    /// Motions that already fit are left unchanged.
+    func framing(padding: Double = FigureMotion.framePadding) -> FigureFraming {
+        let bounds = drawingBounds()
+        let inset = CGRect(x: padding, y: padding, width: 1 - 2 * padding, height: 1 - 2 * padding)
+        let scale = min(1,
+                        inset.width / max(bounds.width, 0.001),
+                        inset.height / max(bounds.height, 0.001))
+        var offsetX = 0.0
+        var offsetY = 0.0
+        let minX = bounds.minX * scale
+        let maxX = bounds.maxX * scale
+        let minY = bounds.minY * scale
+        let maxY = bounds.maxY * scale
+        if minX < inset.minX {
+            offsetX = inset.minX - minX
+        } else if maxX > inset.maxX {
+            offsetX = inset.maxX - maxX
+        }
+        if minY < inset.minY {
+            offsetY = inset.minY - minY
+        } else if maxY > inset.maxY {
+            offsetY = inset.maxY - maxY
+        }
+        if scale == 1, offsetX == 0, offsetY == 0 {
+            return .identity
+        }
+        return FigureFraming(scale: scale, offsetX: offsetX, offsetY: offsetY)
+    }
+}
+
+/// Uniform scale + translation in the unit preview square.
+struct FigureFraming: Equatable {
+    var scale: Double
+    var offsetX: Double
+    var offsetY: Double
+
+    static let identity = FigureFraming(scale: 1, offsetX: 0, offsetY: 0)
+
+    func apply(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x * scale + offsetX, y: point.y * scale + offsetY)
+    }
+
+    func apply(_ rect: CGRect) -> CGRect {
+        let origin = apply(rect.origin)
+        return CGRect(x: origin.x, y: origin.y, width: rect.width * scale, height: rect.height * scale)
     }
 }
 

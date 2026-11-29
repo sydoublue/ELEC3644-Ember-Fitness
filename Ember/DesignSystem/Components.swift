@@ -97,16 +97,22 @@ struct Chip: View {
     var symbol: String? = nil
     var isOn: Bool
     var tint: Color = Theme.ember
+    /// Equal-width pills in a tight row, with text that stays on one line.
+    var expands: Bool = false
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
-                Text(title).font(.ember(15, .medium))
+                Text(title)
+                    .font(.ember(expands ? 13 : 15, .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, expands ? 4 : 14)
             .padding(.vertical, 9)
+            .frame(maxWidth: expands ? .infinity : nil)
             .foregroundStyle(isOn ? Color.white : Theme.ink)
             .background(isOn ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.surfaceMuted), in: Capsule())
             .overlay(Capsule().stroke(isOn ? Color.clear : Theme.line, lineWidth: 1))
