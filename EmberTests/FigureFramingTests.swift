@@ -7,10 +7,10 @@ final class FigureFramingTests: XCTestCase {
 
     /// Motions whose unfitted drawing extends past the padded preview frame.
     private let overflowing: [MotionKind] = [
-        .highKnees, .jumpSquat, .jumpingJack, .sideLegLift, .bridge, .singleBridge,
-        .superman, .skater, .pushUp, .plank, .mountainClimber, .deadBug, .birdDog,
-        .hollowHold, .wallAngel, .catCow, .inchworm, .figure4, .calfRaise,
-        .goodMorning, .kneePush, .declinePush, .sidePlank, .crunch
+        .jumpSquat, .jumpingJack, .sideLegLift, .bridge, .singleBridge,
+        .superman, .pushUp, .plank, .deadBug, .birdDog,
+        .hollowHold, .wallAngel, .inchworm, .figure4, .calfRaise,
+        .goodMorning, .kneePush, .declinePush, .crunch
     ]
 
     func testOverflowingMotionsAreBroughtInsideThePreview() {
@@ -40,12 +40,9 @@ final class FigureFramingTests: XCTestCase {
         }
     }
 
-    func testHighKneesNeededAVerticalCorrection() {
-        let motion = FigureMotion.motion(for: .highKnees)
-        XCTAssertGreaterThan(motion.drawingBounds().maxY, 1, "high knees should overflow the bottom before framing")
-        let framing = motion.framing()
-        XCTAssertLessThan(framing.scale, 1)
-        XCTAssertLessThanOrEqual(framing.apply(motion.drawingBounds()).maxY, 1 - padding + epsilon)
+    func testHighKneesFitsWithoutScaling() {
+        let framing = FigureMotion.motion(for: .highKnees).framing()
+        XCTAssertEqual(framing, .identity, "high knees should stay at standing size after the ground-path fix")
     }
 
     func testEveryMotionKindIsTaggedFrontOrSide() {
@@ -96,11 +93,63 @@ final class FigureFramingTests: XCTestCase {
         XCTAssertTrue(motion.frames.allSatisfy { $0.sw == FigureMotion.frontShoulderWidth }, "skater should be drawn from the front")
     }
 
+
+    func testJointsStayOnOrAboveTheGround() {
+        let groundEpsilon = 0.008
+        let samples = 64
+        for kind in MotionKind.allCases {
+            let motion = FigureMotion.motion(for: kind)
+            for i in 0...samples {
+                let joints = motion.pose(at: motion.cycle * Double(i) / Double(samples)).joints
+                let contacts: [(String, CGPoint)] = [
+                    ("footN", joints.footN), ("footF", joints.footF),
+                    ("handN", joints.handN), ("handF", joints.handF),
+                    ("kneeN", joints.kneeN), ("kneeF", joints.kneeF),
+                    ("elbowN", joints.elbowN), ("elbowF", joints.elbowF),
+                    ("hip", joints.hip), ("head", joints.head)
+                ]
+                for (name, point) in contacts {
+                    XCTAssertLessThanOrEqual(
+                        point.y, FigureMotion.ground + groundEpsilon,
+                        "\(kind.rawValue) \(name) goes through the ground at sample \(i) (y=\(point.y), ground=\(FigureMotion.ground))"
+                    )
+                }
+            }
+        }
+    }
+
+    func testSkaterCycleIsSlowerAndHoldsTheLanding() {
+        let motion = FigureMotion.motion(for: .skater)
+        XCTAssertGreaterThanOrEqual(motion.cycle, 3.0, "skater cycle should be slower than the old 1.4s hop")
+        XCTAssertGreaterThanOrEqual(motion.frames.count, 6, "skater should use enough keyframes for a land-hold-push path")
+        XCTAssertEqual(motion.framing().scale, 1, accuracy: epsilon)
+        var holds = 0
+        if motion.frames.count >= 2 {
+            for i in 0..<(motion.frames.count - 1) {
+                if posesMatch(motion.frames[i], motion.frames[i + 1]) {
+                    holds += 1
+                }
+            }
+        }
+        XCTAssertGreaterThanOrEqual(holds, 2, "skater should hold the landing on both sides")
+    }
+
     func testRepWorkPinsASmallerRingAboveTheControls() {
         XCTAssertEqual(ActiveSessionLayout.ringDiameter(isRepWork: false), 190)
         XCTAssertEqual(ActiveSessionLayout.ringDiameter(isRepWork: true), 160)
         XCTAssertFalse(ActiveSessionLayout.pinsTimerAboveControls(isRepWork: false))
         XCTAssertTrue(ActiveSessionLayout.pinsTimerAboveControls(isRepWork: true))
+    }
+
+
+    private func posesMatch(_ a: FigurePose, _ b: FigurePose) -> Bool {
+        let keys: [(Double, Double)] = [
+            (a.torso, b.torso), (a.head, b.head),
+            (a.uaN, b.uaN), (a.faN, b.faN), (a.uaF, b.uaF), (a.faF, b.faF),
+            (a.thN, b.thN), (a.shN, b.shN), (a.thF, b.thF), (a.shF, b.shF),
+            (a.ax, b.ax), (a.ay, b.ay)
+        ]
+        return a.anchor == b.anchor && keys.allSatisfy { abs($0.0 - $0.1) < 0.02 }
     }
 
     private func isComfortablyInside(_ rect: CGRect) -> Bool {
